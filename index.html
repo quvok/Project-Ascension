@@ -44,7 +44,7 @@ const spells=[
 ['Искра',1,'Поджигает цель и землю',0xff682a],
 ['Роса',1,'Заливает участок водой',0x32baff],
 ['Иней',1,'Замораживает воду и сковывает врага',0xbfffff],
-['Разряд',1,'Поражает всех в воде',0xffff77],
+['Разряд',1,'Заряжает воду. На льду вызывает Хрустальный гром и наносит врагам рядом ещё 18 урона',0xffff77],
 ['Оберег',1,'Даёт барьер на 16 урона',0xffe6aa],
 ['Живица',1,'Восстанавливает 18 здоровья',0x51ff96],
 ['Смола',1,'Горючая лужа',0xaf7856],
@@ -58,7 +58,7 @@ const spells=[
 ['Ливень',4,'Гасит пламя и заливает арену',0x509cff],
 ['Перелом',4,'Ломает колонны и оглушает врагов',0xffb961],
 ['Метеоры',5,'Пять горящих кратеров',0xff4720],
-['Безвременье',5,'Останавливает врагов на два хода',0xffec83],
+['Безвременье',5,'На два хода останавливает врагов. Весь урон обрушится сразу, когда время вернётся',0xffec83],
 ['Суд душ',6,'Поглощает слабых, ранит сильных',0xffaaff],
 ['Обратный мир',6,'Меняет местами воду и пламя, исцеляет и отбрасывает',0x8affcf]]
 const folk=[
@@ -87,7 +87,7 @@ function fresh(role=1,name='Каэль',lab=false){
  s.loot=[{x:-21,z:1,zone:0,name:'Печать'},{x:17,z:1,zone:0,name:'Рунный клинок'},{x:-6,z:-6,zone:1,name:'Гримуар'}]
  return migrate(s)
 }
-let s=fresh(),fx=()=>{}
+let s=fresh(),fx=()=>{},reactToHit=()=>{}
 function log(t){s.log.unshift(t);s.log=s.log.slice(0,20)}
 const local=u=>u.zone===s.zone,alive=u=>local(u)&&u.hp>0,hostile=u=>alive(u)&&!['npc','ally'].includes(u.kind),enemies=()=>s.units.filter(hostile)
 function xp(n){
@@ -99,9 +99,10 @@ function quest(i,out){if(s.q[i])return;s.q[i]=out;s.rep+=out==='Печать п�
  s.gold+=15;xp(35);log(out+' • +15 монет')}
 function hit(u,n){
  if(u.hp<=0)return
+ if(u.pause>0){u.pending=(u.pending||0)+n;log(u.name+' • отложено '+u.pending);return}
  if(u.pid!==undefined){let block=Math.min(n,u.shield);u.shield-=block;n=Math.max(0,n-block-(u.role===0?2:0))}
  else if(u.kind==='npc'){u.kind='guard';s.rep-=2;log('Насилие в деревне • доверие −2');s.gold=Math.max(0,s.gold-3)}
- u.hp=Math.max(0,u.hp-n);log(u.name+' −'+n)
+ u.hp=Math.max(0,u.hp-n);if(n)reactToHit(u);log(u.name+' −'+n)
  if(!u.hp&&u.pid===undefined&&u.kind!=='ally'){
  xp(u.kind==='boss'?90:18);s.gold+=4
  if(u.kind==='boss')quest(2,'Страж пал')
@@ -196,9 +197,17 @@ function check(){
  log('Бой начался')
  }else if(!s.p.hp)advance()
 }
+function thaw(u){
+ u.pause--
+ if(u.pause>0)return
+ let n=u.pending||0;u.pending=0
+ fx(u,u,0xffcf66,5,21)
+ if(n){log('Время вернулось • '+n);hit(u,n)}
+}
 function enemyTurn(u){
  if(!threat(u))return
  u.alert=true
+ if(u.pause>0){thaw(u);return}
  if(u.stun>0){u.stun--;log(u.name+' пропускает ход');return}
  let targets=standing()
  if(!targets.length)return
@@ -258,6 +267,7 @@ function tend(a){
 
 function tick(){
  s.time=(s.time+.1)%24
+ if(!s.fight)enemies().filter(u=>u.pause>0).forEach(thaw)
  for(let a of s.fields.filter(local)){
  for(let u of [...s.units.filter(alive),...standing()])if(dist(a,u)<a.r){
  if(['fire','shock'].includes(a.type))hit(u,5)
@@ -272,7 +282,7 @@ function walk(t,step=.16){
  let p=s.p,before={...p},n=move(p,t,s.fight?p.ap*1.35:step)
  if(s.fight)p.ap=Math.max(0,p.ap-Math.ceil(n/1.35-1e-6))
  if(!s.fight)follow()
- else for(let u of enemies())if(!u.stun&&dist(p,u)>2&&dist(before,u)<=2&&u.reaction!==s.round){u.reaction=s.round;hit(p,5);log('Ответный удар • '+u.name)}
+ else for(let u of enemies())if(!u.stun&&!u.pause&&dist(p,u)>2&&dist(before,u)<=2&&u.reaction!==s.round){u.reaction=s.round;hit(p,5);log('Ответный удар • '+u.name)}
  check();return n
 }
 function cast(i,t){
@@ -296,27 +306,36 @@ function cast(i,t){
  let bonus=s.level-1,damage=(a,n)=>{if(a){hit(a,n+bonus);if(hostile(a))a.alert=true}}
  function blast(v,r,n){for(let a of units)if(dist(a,v)<r)damage(a,n);surface(v,'fire',r)}
  function push(a){move(a,{x:a.x+(a.x-p.x)*5,z:a.z+(a.z-p.z)*5},4)}
- fx(p,t,i<0?0xffffff:spells[i][3],rank)
+ let links=i===9?enemies().filter(a=>a!==u&&dist(u,a)<5).sort((a,b)=>dist(a,u)-dist(b,u)).slice(0,2):[]
+ let frozen=i===3&&s.fields.find(f=>local(f)&&f.type==='ice'&&dist(t,f)<f.r)
+ fx(p,t,i<0?0xffffff:spells[i][3],rank,i,i===18?enemies():links)
  switch(i){
  case -1:if(w)w.hp-=10;else damage(u,9+(s.p.role===0?5:0)+s.gear*6);break
  case 0:damage(u,12);surface(t,'fire');break
  case 1:surface(t,'water',3);break
  case 2:surface(t,'cold');if(u){damage(u,6);u.stun=1}break
- case 3:surface(t,'spark');damage(u,12);break
+ case 3:
+ if(frozen){
+ s.fields.splice(s.fields.indexOf(frozen),1)
+ fx(frozen,frozen,0xb7faff,3,20)
+ enemies().filter(a=>dist(a,frozen)<frozen.r+.8).forEach(a=>damage(a,18))
+ log('Хрустальный гром • лёд разбит')
+ }else surface(t,'spark')
+ damage(u,12);break
  case 4:t.shield+=16;break
  case 5:t.hp=Math.min(t.max,t.hp+18);break
  case 6:surface(t,'oil',3);break
  case 7:damage(u,6);push(u);break
  case 8:blast(t,3,20);break
- case 9:damage(u,17);enemies().filter(a=>a!==u&&dist(u,a)<5).slice(0,2).forEach(a=>damage(a,14));break
+ case 9:damage(u,17);links.forEach(a=>damage(a,14));break
  case 10:p.hp=Math.min(p.max,p.hp+Math.min(11,u.hp));damage(u,11);break
  case 11:Object.assign(corpse,{hp:20,kind:'ally',name:'Костяной слуга'});break
  case 12:Object.assign(p,bound(t));break
  case 13:enemies().filter(a=>dist(a,p)<6).forEach(a=>{damage(a,14);a.stun=2});break
  case 14:s.rain=12;s.fields=s.fields.filter(a=>!local(a));surface(p,'water',12);break
  case 15:s.walls.filter(local).forEach(a=>a.hp=0);enemies().forEach(a=>{if(dist(a,p)<11){damage(a,18);a.stun=1}});break
- case 16:for(let k=0;k<5;k++){let a={x:t.x+Math.sin(k*1.257)*3,z:t.z+Math.cos(k*1.257)*3};blast(a,3.3,25);fx(a,a,0xff6622,3)}break
- case 17:enemies().forEach(a=>a.stun=2);break
+ case 16:for(let k=0;k<5;k++){let a={x:t.x+Math.sin(k*1.257)*3,z:t.z+Math.cos(k*1.257)*3};blast(a,3.3,25);}break
+ case 17:enemies().forEach(a=>a.pause=2);break
  case 18:enemies().forEach(a=>{p.hp=Math.min(p.max,p.hp+8);damage(a,a.hp<45?a.hp:40)});break
  case 19:s.fields.filter(local).forEach(a=>a.type=a.type==='water'?'fire':'water');p.hp=p.max;enemies().forEach(push);break
  }
@@ -402,6 +421,16 @@ function test(){
  ok(!decree(2)&&decree(3)&&!decree(1),'Выбор власти')
  s=fresh();recruit(s.units[4]);s.p.hp=0;check();ok(s.p.pid===4,'Лидер пал')
  s=fresh();s.zone=1;let boss=s.units[15];boss.hp=41;boss.alert=true;enemyTurn(boss);enemyTurn(boss);ok(s.units.length===18,'Отзвуки один раз')
+ s=fresh(1,'Маг',true);let guard=s.units[10];guard.x=2;guard.z=0;check()
+ cast(17,s.p);hit(guard,3);hit(guard,7)
+ ok(guard.hp===21&&guard.pending===10,'Долг времени')
+ end();ok(guard.pause===1&&guard.hp===21,'Первый ход заморожен')
+ s=JSON.parse(JSON.stringify(s));guard=s.units[10];end()
+ ok(!guard.pause&&guard.hp===11&&!guard.pending,'Разморозка после загрузки')
+ end();ok(guard.hp===11,'Долг не повторяется')
+ s=fresh(1,'Маг',true);guard=s.units[10];guard.x=2;guard.z=0;guard.hp=60;check()
+ cast(1,guard);cast(2,guard);cast(3,guard)
+ ok(guard.hp===24&&!s.fields.length,'Хрустальный гром')
  return count
  }finally{s=prev;fx=old}
 }
@@ -469,11 +498,20 @@ function costume(g,u,key,height){
 function animate(g,u,dt){
  let r=g.userData.rig
  if(!r)return
- let moving=Math.hypot(u.x-r.x,u.z-r.z)>.0001
- if(moving){r.yaw=Math.atan2(u.x-r.x,u.z-r.z);r.x=u.x;r.z=u.z}
+ if(u.pause>0){r.x=u.x;r.z=u.z;return}
+ if(r.reaction&&performance.now()>=r.reaction.at){
+ let dead=r.reaction.dead;r.reaction=null
+ playOnce(u,dead?'Death_A':'Hit_A',dead?1.18:1.55)
+ r.fallen=dead
+ }
+ if(r.fallen&&u.hp){r.fallen=false;r.attack?.stop();r.attack=null}
+ let distance=Math.hypot(u.x-r.x,u.z-r.z)
+ if(distance>9||r.zone!==s.zone||r.blink){r.x=u.x;r.z=u.z;r.zone=s.zone;r.blink=false;distance=0}
+ let moving=distance>.001
+ if(moving){r.yaw=Math.atan2(u.x-r.x,u.z-r.z);let f=Math.min(1,dt*11/distance);r.x+=(u.x-r.x)*f;r.z+=(u.z-r.z)*f}
  else if(hostile(u))r.yaw=Math.atan2(s.p.x-u.x,s.p.z-u.z)
  g.rotation.y=r.yaw
- let next=r.attack?.isRunning()?r.attack:moving&&r.walk?r.walk:r.idle
+ let next=(r.fallen||r.attack?.isRunning())?r.attack:moving&&r.walk?r.walk:r.idle
  if(next&&next!==r.current){r.current?.fadeOut(.12);next.reset().fadeIn(.12).play();r.current=next}
  r.mixer.update(dt)
 }
@@ -494,6 +532,9 @@ function model(u){
  let g=new T.Group(),enemy=hostile(u),boss=u.kind==='boss',wolf=u.kind==='wolf',hero=u===s.p
  let c=u.pid!==undefined?[0x395aa4,0x328992,0x784390][u.role]:enemy?0x8c2935:u.kind==='ally'?0x719649:[0x657d84,0x924e39,0x775878][u.id%3]
  world.add(g);actors.set(u,g)
+ if(!u.hp&&rigs.has(u)&&u.kind!=='wolf'){
+ let rig=rigs.get(u);g.add(rig.body);g.userData.rig=rig;return
+ }
  if(!u.hp){mesh(g,'ball',0xb7ac94,0,.13,0,.58,.35,.42);return}
  let key=u.pid!==undefined?['Knight','Mage','Rogue_Hooded'][u.role]:boss?'Knight':enemy?'Rogue_Hooded':['Mage','Knight','Rogue','Barbarian','Mage','Rogue'][u.id%6]
  if(!wolf&&costume(g,u,key,u.pid!==undefined?2.02:1.9)){}
@@ -569,21 +610,191 @@ function build(){
  s.units.filter(local).forEach(model);s.reserve.forEach(model);model(s.p)
 }
 let audio
-fx=(a,b,c,r)=>{
+// One dynamic instance buffer for trails, splinters and strands of magic.
+const V=T.Vector3,TAU=Math.PI*2,up=new V(0,1,0),point=(p,h=1)=>new V(p.x,h,p.z)
+const lightBurst=new T.PointLight(0xffaa44,0,9),perFrame=new T.Object3D()
+const motes=new T.InstancedMesh(new T.OctahedronGeometry(1),new T.MeshBasicMaterial({transparent:true,opacity:.91,blending:T.AdditiveBlending,depthWrite:false}),1800)
+motes.frustumCulled=false;motes.instanceMatrix.setUsage(T.DynamicDrawUsage);motes.count=0
+scene.add(motes,lightBurst)
+const white=new T.Color(),paint=new T.Color()
+function mote(v,c,r,y=r,axis=up){
+ if(motes.count>=1800||r<=.0001||y<=0)return
+ perFrame.position.copy(v);perFrame.scale.set(r,y,r);perFrame.quaternion.setFromUnitVectors(up,axis);perFrame.updateMatrix()
+ motes.setMatrixAt(motes.count,perFrame.matrix);motes.setColorAt(motes.count++,paint.set(c))
+}
+function beam(a,b,c,r){
+ let d=b.clone().sub(a),length=d.length()
+ if(length>.001)mote(d.clone().multiplyScalar(.5).add(a),c,r,length*.66,d.normalize())
+}
+const offset=(v,a,r,y=0)=>new V(v.x+r*Math.cos(a),v.y+y,v.z+r*Math.sin(a))
+function circle(v,r,c,w,parts=32){
+ for(let j=0;j<parts;j++)beam(offset(v,TAU*j/parts,r),offset(v,TAU*(j+1)/parts,r),c,w)
+}
+function bolt(a,b,time,c){
+ let prev=a
+ for(let j=1;j<=14;j++){
+ let q=j/14,n=Math.sin(q*Math.PI),v=a.clone().lerp(b,q),phase=Math.floor(time*15)*73+j*24
+ v.x+=Math.cos(phase)*.24*n;v.y+=Math.sin(phase*8)*.39*n;v.z+=Math.sin(phase)*.25*n
+ beam(prev,v,c,.066);beam(prev,v,0xffffff,.022)
+ if(j%4===0)beam(v,offset(v,phase,.6,-.52),c,.027)
+ prev=v
+ }
+}
+function sealTexture(clock){
+ let el=document.createElement('canvas');el.width=el.height=512
+ let ctx=el.getContext('2d');ctx.translate(256,256);ctx.strokeStyle=ctx.fillStyle='white';ctx.lineWidth=3
+ for(let r of [176,187,238,245]){ctx.beginPath();ctx.arc(0,0,r,0,TAU);ctx.stroke()}
+ ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 27px Georgia'
+ for(let i=0;i<60;i++){
+ ctx.fillRect(-1,152,2,i%5?7:19)
+ if(i%5===0)ctx.fillText((clock?['XII','I','II','III','IV','V','VI','VII','VIII','IX','X','XI']:['◇','ᚱ','ᛉ','ᚲ','ᛊ','ᛟ','◇','ᚦ','ᛏ','ᛞ','ᛗ','ᚾ'])[i/5],0,-212)
+ ctx.rotate(Math.PI/30)
+ }
+ if(!clock)for(let i=0;i<2;i++){ctx.beginPath();for(let j=0;j<=3;j++){ctx.lineTo(0,-174);ctx.rotate(TAU/3)}ctx.stroke();ctx.rotate(Math.PI)}
+ return new T.CanvasTexture(el)
+}
+const seals=[sealTexture(false),sealTexture(true)],flat=new T.PlaneGeometry(2,2)
+function release(e){scene.remove(e.mark);e.mark.material.dispose()}
+function chime(id,rank){
+ if(!audio)return
+ if(audio.state==='suspended')audio.resume().catch(()=>{})
+ let base=[196,440,740,98,392,523,147,131,110,185,165,82,370,659,220,65,73,494,277,311][id]||120
+ let notes=id===16?5:id===17?4:rank>=2?3:1
+ for(let j=0;j<notes;j++){
+ let o=audio.createOscillator(),gain=audio.createGain(),at=audio.currentTime+j*(id===16?.235:.105)
+ o.type=[3,9,15].includes(id)?'triangle':'sine'
+ let f=base*[1,1.5,2,1.25,1][j]
+ o.frequency.setValueAtTime(f,at);o.frequency.exponentialRampToValueAtTime(f*([1,4,5,11,12,18].includes(id)?2:id===17?.99:.34),at+.35)
+ gain.gain.setValueAtTime(.0001,at);gain.gain.exponentialRampToValueAtTime(.052,at+.018);gain.gain.exponentialRampToValueAtTime(.0001,at+.56)
+ o.connect(gain);gain.connect(audio.destination);o.start(at);o.stop(at+.58)
+ }
+}
+function playOnce(a,name,speed=1){
  let rig=rigs.get(a)
- if(rig){
- let clip=assets[rig.key].clips.find(k=>k.name===(r>0&&c!==0xff5566?'Spellcast_Shoot':'Unarmed_Melee_Attack_Punch_A'))
- if(clip){
- rig.attack=rig.mixer.clipAction(clip).reset().setLoop(T.LoopOnce,1).play()
- if(dist(a,b)>.1)rig.yaw=Math.atan2(b.x-a.x,b.z-a.z)
+ if(!rig)return
+ let clip=assets[rig.key].clips.find(k=>k.name===name)
+ if(!clip)return
+ rig.attack=rig.mixer.clipAction(clip).reset().setLoop(T.LoopOnce,1).setEffectiveTimeScale(speed)
+ rig.attack.clampWhenFinished=name==='Death_A'
+ rig.attack.play()
+}
+reactToHit=u=>{
+ let rig=rigs.get(u)
+ if(rig)rig.reaction={at:performance.now()+240,dead:!u.hp}
+}
+fx=(a,b,c,r,id=-1,links=[])=>{
+ if(id<20){
+ let rig=rigs.get(a)
+ if(rig&&id===12)rig.blink=true
+ if(rig&&dist(a,b)>.1)rig.yaw=Math.atan2(b.x-a.x,b.z-a.z)
+ playOnce(a,id<0?(r===4?'Spellcast_Raise':'Unarmed_Melee_Attack_Punch_A'):id===4?'Block':id===12?'Dodge_Forward':[5,11,13,14,15,16,17,18,19].includes(id)?'Spellcast_Raise':'Spellcast_Shoot',1.45)
  }
+ let mark=new T.Mesh(flat,new T.MeshBasicMaterial({map:seals[+(id===17||id===21)],color:c,transparent:true,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide}))
+ mark.rotation.x=-Math.PI/2;mark.position.set(b.x,.09,b.z);scene.add(mark)
+ if(pulses.length>=12)release(pulses.shift())
+ let duration=id===16?2.45:id===17?2.15:id<0?.55:1.04+r*.17
+ pulses.push({id,mark,c,r,t:performance.now(),duration,A:point(a,1.42),B:point(b,.08),links:links.map(v=>point(v,1.2)),zone:s.zone,game:s})
+ chime(id,r)
+}
+function drawSpell(e,k){
+ let {id,c,r,A,B,mark,links}=e
+ const t=k*e.duration,fade=Math.sin(Math.PI*k),q=clamp((t-.12)/.41,0,1),torso=B.clone().add(up),ivory=0xffefbd
+ let radius=[.85,3,1.3,1,1.18,1.4,2.7,1,3,1,1,1.55,1.3,6,8,7,5.4,5,4,6,3,1.6][id]||.6
+ mark.material.opacity=id<0?0:Math.min(1,fade*2)*.82
+ mark.scale.setScalar(radius*Math.min(1,.25+t*3));mark.rotation.z=id===17?0:t*(id%2?-.72:.72)
+ if(id===12){mark.rotation.x=0;mark.position.y=1.5;mark.rotation.y=angle}
+ let focus=torso
+ function spray(origin,progress,n,extent,tint){
+ if(progress<0||progress>=1)return
+ for(let i=0;i<n;i++){
+ let a=i*2.4,y=progress*(1-progress)*(3+i%7),v=offset(origin,a,extent*progress*(.46+.055*(i%11)),y)
+ mote(v,i%4?tint:ivory,.062*(1-progress),.18*(1-progress))
+ }}
+ if(id===0||id===8){
+ let size=id===8?.54:.19
+ for(let j=0;j<17;j++){
+ let v=Math.max(0,q-j*.023),orb=A.clone().lerp(torso,v);orb.y+=Math.sin(v*Math.PI)*(id===8?1.52:.48)
+ if(!j)focus=orb
+ if(q<1)mote(orb,j<3?ivory:c,size*(1-j/17),size*1.22)
  }
- let g=new T.Group();scene.add(g);g.position.set(b.x,.12,b.z)
- ring(g,c,0,0,1)
- let lamp=new T.PointLight(c,9+r*6,7);lamp.position.y=1.6;g.add(lamp)
- for(let j=0;j<16;j++)mesh(g,'ball',c,Math.sin(j*2.4),Math.random()*1.4,Math.cos(j*2.4),.09,.28,.09,true)
- pulses.push({g,t:performance.now(),r})
- if(audio){let o=audio.createOscillator(),v=audio.createGain();o.connect(v);v.connect(audio.destination);o.frequency.value=140+c%340;o.frequency.exponentialRampToValueAtTime(70+r*30,audio.currentTime+.32);v.gain.value=.05;v.gain.exponentialRampToValueAtTime(.001,audio.currentTime+.36);o.start();o.stop(audio.currentTime+.4)}
+ spray(B,(t-.51)/.8,id===8?52:21,radius,c)
+ }else if(id===3||id===9){
+ if(t>.12&&t<.67)bolt(A,torso,t,c)
+ links.forEach((v,i)=>{if(t>.28+i*.16&&t<.93+i*.16)bolt(torso,v,t,0x68baff)})
+ if(t>.35&&t<.62)bolt(offset(B,1,.6,6),B,t,0x75baff)
+ }else if(id===2||id===13){
+ let n=id===2?9:36
+ for(let j=0;j<n;j++){
+ let l=clamp(k*2-j/n*.82,0,1),h=Math.sin(l*Math.PI)*2.1
+ let base=offset(B,j*2.4,radius*(.25+.73*j/n))
+ mote(offset(base,0,0,h*.5),j%3?0x60ceff:0xedffff,.17*h,h*.64,new V(.36*Math.sin(j),1,.36*Math.cos(j)).normalize())
+ }
+ }else if(id===16){
+ for(let j=0;j<5;j++){
+ let v=offset(B,Math.PI/2-j*1.257,3),l=(t-j*.235)/.74
+ if(l<0)continue
+ if(l<1){for(let m=0;m<10;m++){
+ let f=1-l*l+m*.055
+ let rock=new V(v.x+f*3,v.y+f*10,v.z-f*2)
+ mote(rock,m?0xff5322:ivory,.44-m*.035,.62)
+ if(!m)focus=rock
+ }}else{spray(v,l-1,24,3.3,c);if(l<1.6)circle(v,(l-1)*5,c,.045)}
+ }
+ }else if(id===17||id===21){
+ let hand=-Math.PI/2-TAU*(1-Math.pow(1-k,4))*2
+ beam(B,offset(B,hand,radius*.64,.09),ivory,.093)
+ beam(B,offset(B,hand*.2,radius*.42,.09),c,.12)
+ for(let j=0;j<12;j++)mote(offset(B,j*TAU/12,radius*.86,fade*(1+j%3)),c,.085,.22)
+ }else if(id===10||id===18){
+ for(let v of id===10?[torso]:links)for(let j=0;j<15;j++){
+ let l=clamp(1.46*k-j*.031,0,1)
+ let pos=v.clone().lerp(A,l);pos.y+=Math.sin(l*Math.PI)*2
+ mote(offset(pos,l*10,.26*fade),j%3?c:ivory,.1*fade)
+ }
+ }else if(id===4){
+ for(let j=0;j<7;j++){let lat=(j-3)*.42;circle(offset(torso,0,0,Math.sin(lat)),1.17*Math.cos(lat),c,.025*fade,18)}
+ }else if(id===15){
+ for(let j=0;j<10;j++){let x=B;for(let n=1;n<9;n++){
+ let next=offset(B,j*.628+.07*Math.sin(n*5+j),n*k*1.3,.04)
+ beam(x,next,c,.06*fade);x=next
+ }}
+ }else if(id===12||id===19){
+ let nodes=id===12?[A,torso]:[torso]
+ for(let p of nodes)for(let j=0;j<54;j++){
+ let a=TAU*j/54+t*4,d=(id===12?1.3:5*fade)*(1+.12*Math.sin(a*4+t))
+ mote(new V(p.x+Math.cos(angle)*Math.cos(a)*d,p.y+Math.sin(a)*d,p.z-Math.sin(angle)*Math.cos(a)*d),j%3?c:white,.11*fade,.16)
+ }
+ }else if(id===1||id===14||id===6){
+ for(let j=0;j<(id===14?112:38);j++){
+ let l=(j*.618+k*2)%1
+ mote(offset(B,j*2.4,radius*Math.sqrt((j*.751)%1),(1-l)*(id===6?1:6)),c,.046*fade,id===6?.1:.34)
+ }
+ circle(B,radius*k,c,.049*fade)
+ }else if(id===5||id===11){
+ for(let j=0;j<60;j++){
+ let l=(k+j/60)%1
+ mote(offset(B,l*8+t*4+j%2*Math.PI,(id===5?.93:1.32)*(1-.55*l),l*3.1),j%3?c:ivory,.061*fade,.12*fade)
+ }
+ }else if(id===7){
+ for(let j=0;j<5;j++){let l=(k+j*.07)%1;circle(A.clone().lerp(torso,l),l*.92,c,.04*fade,16)}
+ }else if(id===20)spray(B,k,56,3.8,c)
+ else {beam(A,torso,c,.065*fade);spray(torso,k,10,.82,c)}
+ lightBurst.position.copy(focus);lightBurst.color.set(c);lightBurst.intensity=(5+r*3)*fade
+}
+function drawMagic(now){
+ motes.count=0;lightBurst.intensity=0
+ pulses=pulses.filter(e=>{
+ let k=Math.max(0,(now-e.t)/1000/e.duration)
+ if(k>=1||e.game!==s||s.zone!==e.zone){release(e);return false}
+ drawSpell(e,k);return true
+ })
+ for(let u of enemies())if(u.pause){
+ let v=point(u,u.kind==='boss'?4:2.55)
+ circle(v,.47,0xffdc79,.035,16)
+ for(let j=0;j<Math.min(12,1+(u.pending||0)/5);j++)mote(offset(v,now*.002+j*2.4,.51,.15),0xffcf6a,.056,.12)
+ }
+ motes.instanceMatrix.needsUpdate=true
+ if(motes.instanceColor)motes.instanceColor.needsUpdate=true
 }
 const drops=new Float32Array(1500),rainGeo=new T.BufferGeometry()
 for(let i=0;i<1500;i++)drops[i]=Math.random()*(i%3===0?54:i%3===1?10:20)-(i%3===0?27:i%3===1?0:10)
@@ -613,7 +824,7 @@ function show(content,exit=true){
 }
 function start(){
  function begin(lab){s=fresh(+$('role').value,$('name').value.replace(/[^а-яёa-z0-9 -]/gi,'').trim()||'Каэль',lab);selected=null;close()}
- show('<small>PROJECT ASCENSION　 /　 0.3　 /　 ЭЙРА</small><h1>Колокол Эйры</h1><p>Колокол звенит под землёй. Деревня слышит в нём голоса тех, кого ещё вчера хоронили. До следующего удара успей решить, кому достанется печать.</p><input id="name" maxlength="16" value="Каэль"><select id="role">'+roles.map((n,i)=>'<option value="'+i+'" '+(i===1?'selected':'')+'>'+n+'</option>').join('')+'</select><p>'+btn('Начать путь',()=>begin(false))+btn('Песочница',()=>begin(true))+btn('Загрузить',()=>persist(false))+'</p><small>Поговори с Талем, Руной и Веем, чтобы собрать отряд. Нажми на землю для движения. Подойди к жителю и нажми на него. Для удара или магии сначала выбери действие, затем цель. Золотые кольца отмечают жителей, синие — находки, лиловые — переходы.</small><br><small>Модели · Kay Lousberg, KayKit · CC0</small><p id="msg"></p>',!!$('hud').innerHTML&&s.p.hp>0)
+ show('<small>PROJECT ASCENSION　 /　 0.4　 /　 ЭХО ВРЕМЕНИ</small><h1>Колокол Эйры</h1><p>Колокол звенит под землёй. Деревня слышит в нём голоса тех, кого ещё вчера хоронили. До следующего удара успей решить, кому достанется печать.</p><input id="name" maxlength="16" value="Каэль"><select id="role">'+roles.map((n,i)=>'<option value="'+i+'" '+(i===1?'selected':'')+'>'+n+'</option>').join('')+'</select><p>'+btn('Начать путь',()=>begin(false))+btn('Песочница',()=>begin(true))+btn('Загрузить',()=>persist(false))+'</p><small>Поговори с Талем, Руной и Веем, чтобы собрать отряд. Нажми на землю для движения. Подойди к жителю и нажми на него. Для удара или магии сначала выбери действие, затем цель. Золотые кольца отмечают жителей, синие — находки, лиловые — переходы.</small><br><small>Модели · Kay Lousberg, KayKit · CC0</small><p id="msg"></p>',!!$('hud').innerHTML&&s.p.hp>0)
 }
 function persist(write){
  const fail=()=>{if($('msg'))$('msg').textContent='Нет доступного сохранения или хранилище закрыто';else{log('Ошибка хранилища');refresh()}}
@@ -630,7 +841,7 @@ function persist(write){
  }catch{fail()}
 }
 function book(){
- show('<h2>Книга чар · '+s.p.name+'</h2><p>Очки знаний · '+s.points+'　 Применений · '+s.casts+'</p>'+spells.map(([n,r,d],i)=>'<p>'+btn(n,()=>{if(s.p.known.includes(i)){selected=i;close()}else if(learn(i)){refresh();book()}else{show('<h2>'+n+'</h2>Нужно '+r+' очк. знаний и '+(r-1)*3+' применений любых чар. '+btn('К книге',book))}},s.p.known.includes(i))+' '+ranks[r-1]+' • '+(s.p.known.includes(i)?r*3+' маны':'изучить за '+r)+'<br><small>'+d+'</small></p>').join(''))
+ show('<h2>Книга чар · '+s.p.name+'</h2><p><b>Хрустальный гром</b><br>Роса → Иней → Разряд. Лёд раскалывается и поражает врагов в радиусе лужи.</p><p>Очки знаний · '+s.points+'　 Применений · '+s.casts+'</p>'+spells.map(([n,r,d],i)=>'<p>'+btn(n,()=>{if(s.p.known.includes(i)){selected=i;close()}else if(learn(i)){refresh();book()}else{show('<h2>'+n+'</h2>Нужно '+r+' очк. знаний и '+(r-1)*3+' применений любых чар. '+btn('К книге',book))}},s.p.known.includes(i))+' '+ranks[r-1]+' • '+(s.p.known.includes(i)?r*3+' маны':'изучить за '+r)+'<br><small>'+d+'</small></p>').join(''))
 }
 function journal(){
  show('<h2>Эйра • Журнал</h2><p>Таль у западного дома, Руна на востоке и Вей у леса готовы присоединиться. Выбирай спутника слева вне боя. Для помощи павшему подойди и нажми на него. Оборона перехватывает удары по союзникам в пределах 3 м. Выход из ближнего боя вызывает ответный удар.</p><b>Суд Эйры</b><p>'+(s.decree?edicts[s.decree]:s.fate?'Открой привал в центре деревни и реши её судьбу.':'Выясни причину звона в склепе.')+'</p>'+['Печать в соснах','Серая стая','Второй звон'].map((n,i)=>'<p><b>'+n+'</b><br>'+(s.q[i]||['Найди синий кристалл на западе. Ида и Соль ждут его. Печать также может унять Стража.','Убей двух лесных волков или заплати Орсу 12 монет.','На востоке за колоннами войди в склеп. Победи Безгласного или приблизься с печатью и нажми на него.'][i])+'</p>').join('')+'<hr><p>В бою за ход доступно 6 ОД. Движение на 1,35 м стоит 1 ОД, удар и чары — 2 ОД, чары IV–VI рангов — 4 ОД. Ход врага возвращает 8 маны. Вне боя мана восстанавливается постепенно.</p><small>'+s.log.join('<br>')+'</small>')
@@ -708,7 +919,7 @@ function refresh(){
  $('cam').innerHTML=btn('↶',()=>angle-=.5)+btn('↷',()=>angle+=.5)+btn('−',()=>{zoom=Math.min(15,zoom+1);resize()})+btn('+',()=>{zoom=Math.max(4,zoom-1);resize()})
  let action=(n,i)=>btn(n,()=>{dest=null;selected=selected===i?null:i;refresh()},selected===i)
  $('hud').innerHTML='<div id="keys">'+action('Удар',-1)+s.p.known.map(i=>action(spells[i][0],i)).join('')+'</div>'+btn('Герой',inventory)+btn('Чары',book)+btn('Журнал',journal)+btn('Сохранить',()=>persist(true))+btn('Меню',start)+(s.fight?btn('Оборона',()=>{defend();selected=null;refresh()})+btn('Конец хода',()=>{end();selected=null;refresh()},true):btn('Привал',camp))
- $('feed').innerHTML=(selected!==null?'<b>Укажи цель</b><br>':'')+s.log.slice(0,2).join('<br>')
+ $('feed').innerHTML=(selected!==null?'<b>'+(selected<0?'Удар':spells[selected][0])+' · Укажи цель</b><br>':'')+s.log.slice(0,2).join('<br>')
  if(!standing().length)show('<h1>Звон стих</h1>'+btn('Загрузить',()=>persist(false))+btn('Новый путь',start)+'<p id="msg"></p>',false)
 }
 const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0)
@@ -742,14 +953,14 @@ function frame(now){
  if(r>0)ring(world,selected===null?0x67afae:0xf2bc69,p.x,p.z,r)
  }
  }
- for(let [a,g] of actors){animate(g,a,dt);g.position.set(a.x,a.hp ? .035*Math.sin(now*.004+a.x):0,a.z);if(a===p&&dest)g.rotation.y=Math.atan2(dest.x-p.x,dest.z-p.z)}
+ for(let [a,g] of actors){animate(g,a,dt);let pose=g.userData.rig||a;g.position.set(pose.x,a.hp&&!a.pause ? .035*Math.sin(now*.004+a.x):0,pose.z);if(a===p&&dest)g.rotation.y=Math.atan2(dest.x-p.x,dest.z-p.z)}
  let day=s.zone ? .05:Math.max(.09,Math.sin((s.time-6)*Math.PI/12))
  sun.intensity=day*2.35;sky.intensity=.7+day
  sun.target.position.set(p.x,0,p.z);sun.position.set(p.x-11,19,p.z+6)
  camera.position.set(p.x+19*Math.sin(angle),21,p.z+19*Math.cos(angle));camera.lookAt(p.x,0,p.z)
  rain.visible=!s.zone&&(s.rain>0||Math.floor(s.time)%5===2)
  if(rain.visible){for(let j=1;j<1500;j+=3)drops[j]=(drops[j]+10-dt*9)%10;rainGeo.attributes.position.needsUpdate=true}
- pulses=pulses.filter(({g,t,r})=>{let k=(now-t)/750;if(k>=1){scene.remove(g);return false}g.scale.setScalar(.3+k*(1+r*.7));g.rotation.y=k*3;g.position.y=.12-k*k;return true})
+ drawMagic(now)
  renderer.render(scene,camera);requestAnimationFrame(frame)
 }
 start();requestAnimationFrame(frame)
