@@ -159,12 +159,126 @@ const roads=[
  [[-46,-23],[-22,-26],[0,-27],[25,-28],[46,-23]],
  [[-46,-23],[-46,-9],[-46,26],[-23,29],[0,28],[26,27],[46,26],[46,-23]],
  [[-46,0],[-19,0],[0,0],[19,0],[46,0]],
- [[0,-27],[-3,-13],[-3,-6],[0,0],[3,6],[3,12],[0,14],[0,28]],
- [[-46,-23],[-27,-16],[-19,0],[-27,12],[-46,26]],
- [[46,-23],[32,-14],[19,0],[31,12],[46,26]]
+ [[0,-27],[0,-13],[0,-6],[0,0],[0,6],[0,12],[0,14],[0,28]],
+ [[-46,-23],[-27,-16],[-19,0],[-27,10],[-46,10]],
+ [[46,-16],[32,-14],[26,0],[31,12],[46,12]]
 ]
 const river=x=>17+1.6*Math.sin(x*.15)
 const inWater=p=>!s.zone&&Math.abs(p.z-river(p.x))<2.1&&![-46,0,46].some(x=>Math.abs(p.x-x)<1.65)
+// Coordinates are shared by rendering, movement, line of sight and path finding.
+function segmentDistance(x,z,a,b){
+ let dx=b.x-a.x,dz=b.z-a.z,t=clamp(((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz||1),0,1)
+ return Math.hypot(x-a.x-t*dx,z-a.z-t*dz)
+}
+const segments=roads.flatMap(path=>path.slice(1).map(([x,z],i)=>[{x:path[i][0],z:path[i][1]},{x,z}]))
+function roadGap(x,z){let d=Infinity;for(let [a,b] of segments)d=Math.min(d,segmentDistance(x,z,a,b));return d}
+const props=[],solids=[],bucketsByZone=[new Map(),new Map()]
+function cell(x,z){return Math.floor(x/4)*100+Math.floor(z/4)}
+function solid(x,z,w,d,kind,round=false,zone=0){
+ let o={x,z,w:w/2+.24,d:d/2+.24,kind,round,zone}
+ solids.push(o)
+ let map=bucketsByZone[zone]
+ for(let i=Math.floor((x-o.w)/4);i<=Math.floor((x+o.w)/4);i++)
+ for(let j=Math.floor((z-o.d)/4);j<=Math.floor((z+o.d)/4);j++){
+ let key=i*100+j;if(!map.has(key))map.set(key,[])
+ map.get(key).push(o)
+ }
+}
+function planWorld(){
+ function put(key,x,z,size,angle=0,width=true){props.push([key,x,z,size,angle,width])}
+ function building(key,x,z,size,angle=0){
+ put('building_'+key,x,z,size,angle)
+ solid(x,z,size*.91,size*.91,'house')
+ }
+ function item(key,x,z,w,d=w,angle=0){
+ put(key,x,z,w,angle);solid(x,z,w,d,key)
+ }
+ function arch(x,z,size){
+ put('wall_arched',x,z,size)
+ for(let side of [-1,1])solid(x+side*size*.405,z,size*.19,.85,'post')
+ }
+ for(let x of [-46,0,46])for(let sign of [-1,1])solid(x+sign*1.56,river(x),.22,6.2,'rail')
+ for(let x of [-10.5,-4,4]){
+ let i=[-10.5,-4,4].indexOf(x)
+ building(['blacksmith_red','church_blue','home_B_blue'][i],x,-9,5.1)
+ building(['home_A_red','tavern_red','market_green'][i],x,9.5,5.1,Math.PI)
+ }
+ item('building_well_blue',-3,-3,1.9)
+ item('tent',-13,-3.9,3,2.7)
+ item('barrel_small_stack',4,4,1.05)
+ item('table_long_decorated_A',-4,4,2.3,1.4)
+ arch(22,-2.8,4)
+ for(let a of sites.slice(3)){
+ let {x,z,id}=a
+ put('torch_lit',x-2.2,z+2.25,1.8,0,false)
+ if(id===3){
+ for(let k of [-1,1])item('tent',x+5*k,z-6,3.8,3.8)
+ item('table_long_decorated_A',x-5,z+3.5,2.6,1.2)
+ }
+ if(id===4){
+ building('church_blue',x,z-5.8,6.6)
+ for(let n of [-1,1])building('home_B_blue',x+n*7,z+5,4.5)
+ }
+ if(id===5){arch(x,z-5,6);for(let n of [-1,1])item('wall',x+n*6,z-5,6,1)}
+ if(id===6){
+ building('tavern_red',x-6,z,6);item('tent',x+6,z+6.6,3.6)
+ for(let k of [-1,1])item('barrel_small_stack',x+3.6*k,z-5,1.5)
+ }
+ if(id===7){
+ building('market_green',x-6,z-4.8,5.5);building('market_green',x+6,z-4.8,5)
+ building('home_A_red',x,z+5.2,5)
+ }
+ if(id===8){
+ building('blacksmith_red',x,z+6.9,5.5)
+ for(let j of [-1,1]){
+ put('wall',x+6*j,z-4.2,5,Math.PI/2);solid(x+6*j,z-4.2,1,5,'wall')
+ put('banner_blue',x+3*j,z-3,2,0,false)
+ }
+ }
+ }
+ for(let x of [-5,5])solid(x,-5,.44,.44,'torch',true,1)
+ for(let x of [-2,2,20,24])solid(x,x>10?-2:-3,.38,.38,'torch',true)
+ for(let x of [-1.84,1.84])solid(x,-9,.85,.85,'post',false,1)
+ solid(0,-9.6,20,1,'wall',false,1)
+ let seed=873,random=()=>((seed=seed*16807%2147483647)/2147483647)
+ for(let i=0;i<1220;i++){
+ let x=random()*119-59.5,z=random()*71-35.5
+ if((Math.abs(x)<26&&Math.abs(z)<11)||sites.some(a=>Math.hypot(x-a.x,z-a.z)<9)||Math.abs(z-river(x))<3.7)continue
+ let rock=(x>24&&random()<.7)||i%5===0,w=rock?.65+random()*1.75:1.55+random()*1.45
+ if(roadGap(x,z)<2.05+w*.72||solids.some(o=>o.zone===0&&Math.hypot(o.x-x,o.z-z)<Math.max(o.w,o.d)+w*.5+.58))continue
+ put(rock?'rock_single_A':i%3?'tree_single_A':'tree_single_B',x,z,w,i)
+ solid(x,z,rock?w:w*.29,rock?w:w*.29,rock?'rock':'tree',true)
+ }
+}
+planWorld()
+function occupied(v,zone,t){
+ let list=bucketsByZone[zone]?.get(cell(t.x,t.z))
+ if(list)for(let o of list){
+ let x=Math.abs(t.x-o.x),z=Math.abs(t.z-o.z)
+ if(x<o.w&&z<o.d&&(!o.round||x*x+z*z<o.w*o.w))return true
+ }
+ for(let w of v.walls)if(w.zone===zone&&w.hp>0&&(w.x-t.x)**2+(w.z-t.z)**2<1.04**2)return true
+ return false
+}
+function freePoint(v,zone,t){
+ let xlim=zone?8:60,zlim=zone?9:36
+ let p={x:clamp(t.x,-xlim,xlim),z:clamp(t.z,-zlim,zlim)}
+ if(!occupied(v,zone,p))return p
+ for(let r=.25;r<=10;r+=.25)for(let j=0;j<32;j++){
+ let a=j*Math.PI/16,u={x:p.x+r*Math.cos(a),z:p.z+r*Math.sin(a)}
+ if(Math.abs(u.x)<=xlim&&Math.abs(u.z)<=zlim&&!occupied(v,zone,u))return u
+ }
+ return {x:0,z:0}
+}
+function settle(v){
+ expand(v)
+ for(let w of v.walls)if(!w.zone&&w.x===21&&w.z===-3){w.x=18.8;w.z=-4.5}
+ for(let a of [v.p,...v.reserve,...v.units,...v.loot]){
+ let zone=a.zone??v.zone
+ if(zone===0||zone===1)Object.assign(a,freePoint(v,zone,a))
+ }
+ return v
+}
 function expand(v){
  if(v.frontier)return v
  v.frontier=1;v.visited=[0];v.relics=[]
@@ -198,34 +312,80 @@ function travel(a){
  if(s.zone||s.fight||!s.visited.includes(a.id)||enemies().some(u=>dist(u,a)<9))return false
  Object.assign(s.p,{x:a.x,z:a.z});rally();s.time=(s.time+1)%24;check();log('Переход • '+a.name);return true
 }
-function trail(from,to){
- let end=bound(to)
- function clear(a,b){
+function clearLine(a,b){
  let dx=b.x-a.x,dz=b.z-a.z
- return !s.walls.some(w=>{
- if(!alive(w))return false
- let k=clamp(((w.x-a.x)*dx+(w.z-a.z)*dz)/(dx*dx+dz*dz||1),0,1)
- return Math.hypot(w.x-a.x-k*dx,w.z-a.z-k*dz)<1.04
- })
- }
- if(clear(from,end)||blocked(end))return end
- let nodes=[from,end]
- for(let w of s.walls.filter(alive))for(let j=0;j<4;j++)nodes.push(bound({x:w.x+1.6*Math.cos(j*Math.PI/2),z:w.z+1.6*Math.sin(j*Math.PI/2)}))
- let scores=nodes.map(()=>Infinity),prev=[],done=new Set();scores[0]=0
- for(;;){
- let i=-1
- for(let k=0;k<nodes.length;k++)if(!done.has(k)&&scores[k]<(i<0?Infinity:scores[i]))i=k
- if(i<0)return end
- if(i===1)break
- done.add(i)
- for(let j=1;j<nodes.length;j++){
- let n=scores[i]+dist(nodes[i],nodes[j])
- if(!done.has(j)&&n<scores[j]&&clear(nodes[i],nodes[j])){scores[j]=n;prev[j]=i}
+ let list=bucketsByZone[s.zone]
+ for(let i=Math.floor(Math.min(a.x,b.x)/4);i<=Math.floor(Math.max(a.x,b.x)/4);i++)
+ for(let j=Math.floor(Math.min(a.z,b.z)/4);j<=Math.floor(Math.max(a.z,b.z)/4);j++){
+ let obstacles=list.get(i*100+j)
+ if(!obstacles)continue
+ for(let o of obstacles){
+ if(o.round){if(segmentDistance(o.x,o.z,a,b)<o.w)return false;continue}
+ if(!dx&&Math.abs(a.x-o.x)>=o.w||!dz&&Math.abs(a.z-o.z)>=o.d)continue
+ let t1=dx?(o.x-o.w-a.x)/dx:0,t2=dx?(o.x+o.w-a.x)/dx:1
+ let t3=dz?(o.z-o.d-a.z)/dz:0,t4=dz?(o.z+o.d-a.z)/dz:1
+ if(Math.max(0,Math.min(t1,t2),Math.min(t3,t4))<Math.min(1,Math.max(t1,t2),Math.max(t3,t4)))return false
  }
  }
+ for(let w of s.walls)if(alive(w)&&segmentDistance(w.x,w.z,a,b)<1.04)return false
+ return true
+}
+// Search only when the direct route is obstructed. Smooth the resulting route for free movement.
+function trail(from,to){
+ let end=freePoint(s,s.zone,to)
+ if(clearLine(from,end))return end
+ let heap=[],best=new Map(),target=null
+ function enqueue(p){
+ let k=heap.length;heap.push(p)
+ while(k>0){let j=(k-1)>>1;if(heap[j].f<=p.f)break;heap[k]=heap[j];k=j}
+ heap[k]=p
+ }
+ function take(){
+ let first=heap[0],last=heap.pop()
+ if(heap.length){
+ let k=0
+ while(2*k+1<heap.length){
+ let j=k*2+1;if(j+1<heap.length&&heap[j+1].f<heap[j].f)j++
+ if(heap[j].f>=last.f)break
+ heap[k]=heap[j];k=j
+ }
+ heap[k]=last
+ }
+ return first
+ }
+ function visit(prev,x,z){
+ if(Math.abs(x)>(s.zone?8:60)||Math.abs(z)>(s.zone?9:36))return
+ let key=x*1024+z*2,p={x,z,key},g=(prev.g||0)+dist(p,prev)
+ if(best.has(key)&&best.get(key)<=g+1e-6||blocked(p)||!clearLine(prev,p))return
+ best.set(key,g);enqueue({...p,prev,g,f:g+1.04*dist(p,end)})
+ }
+ let start={x:from.x,z:from.z,g:0}
+ for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++)visit(start,(Math.round(from.x*2)+i)/2,(Math.round(from.z*2)+j)/2)
+ while(heap.length){
+ let n=take()
+ if(n.g!==best.get(n.key))continue
+ if(dist(n,end)<1.6&&clearLine(n,end)){target=n;break}
+ for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)if(i||j)visit(n,n.x+i*.5,n.z+j*.5)
+ }
+ if(!target)return {x:from.x,z:from.z}
  let head=end
- for(let k=prev[1];k>0;k=prev[k])head={...nodes[k],next:head}
+ while(target){
+ let k=target
+ while(k.prev&&clearLine(k.prev,head))k=k.prev
+ if(k!==start)head={x:k.x,z:k.z,next:head}
+ target=k.prev
+ }
  return head
+}
+function routedMove(a,t,budget){
+ let n=0,way=trail(a,t)
+ while(way&&budget>1e-6){
+ let used=move(a,way,budget)
+ n+=used;budget-=used
+ if(dist(a,way)>.001)break
+ way=way.next
+ }
+ return n
 }
 function fresh(role=1,name='Каэль',lab=false){
  let p={x:0,z:0,name,hp:paths[role][0],mp:40,shield:0,ap:6}
@@ -278,12 +438,12 @@ function surface(t,type,r=2){
  if(!['spark','cold'].includes(type))s.fields.push({x:t.x,z:t.z,type,r,life:6,zone:s.zone})
 }
 function bound(t){return {x:clamp(t.x,s.zone?-8:-60,s.zone?8:60),z:clamp(t.z,s.zone?-9:-36,s.zone?9:36)}}
-function blocked(t){return s.walls.some(a=>alive(a)&&dist(a,t)<1)}
+function blocked(t){return occupied(s,s.zone,t)}
 function move(u,t,len){
  let d=dist(u,t),start={...u}
  for(let k=.15;k<Math.min(len,d)+.15;k+=.15){
  let f=Math.min(k,d,len)/(d||1),v=bound({x:start.x+(t.x-start.x)*f,z:start.z+(t.z-start.z)*f})
- if(blocked(v))break
+ if(blocked(v)||!clearLine(u,v))break
  Object.assign(u,v)
  }
  return dist(start,u)
@@ -295,7 +455,7 @@ const recruits={
 }
 function migrate(v){
  if(!v.reserve){v.reserve=[];Object.assign(v.p,{pid:0,role:v.role,known:v.known,init:18});v.round=0;v.queue=[];v.rep=0;v.fight=false;v.fate=''}
- return expand(v)
+ return settle(v)
 }
 const party=()=>[s.p,...s.reserve],standing=()=>party().filter(a=>a.hp>0)
 function recruit(a){
@@ -311,17 +471,19 @@ function swap(a){
  s.reserve[i]=s.p;s.p=a
 }
 function rally(){
- s.reserve.forEach((a,i)=>Object.assign(a,bound({x:s.p.x+[-1.3,1.3,0][i],z:s.p.z+(s.p.z>0?-1:1)*(i===2?2:1)})))
+ s.reserve.forEach((a,i)=>Object.assign(a,freePoint(s,s.zone,{x:s.p.x+[-1.3,1.3,0][i],z:s.p.z+(s.p.z>0?-1:1)*(i===2?2:1)})))
 }
 function follow(){
  s.reserve.forEach((a,i)=>{
  if(!a.hp)return
  let goal=bound({x:s.p.x+[-1.35,1.35,0][i],z:s.p.z+(i===2?2.1:1.1)})
- move(a,goal,.26)
- if(dist(a,s.p)>5&&!blocked(goal))Object.assign(a,goal)
+ if(blocked(goal)||!clearLine(s.p,goal))goal=s.p
+ if(clearLine(a,goal))move(a,goal,.26)
+ else move(a,trail(a,goal),.26)
  })
 }
 function sight(a,b){
+ if(!clearLine(a,b))return false
  let d=dist(a,b)
  for(let k=.25;k<d-.25;k+=.25){
  let v={x:a.x+(b.x-a.x)*k/d,z:a.z+(b.z-a.z)*k/d}
@@ -376,10 +538,11 @@ function enemyTurn(u){
  if(dist(p,u)>range||!sight(u,p)){
  let options=[p]
  for(let i=0;i<12;i++)options.push(bound({x:u.x+3*Math.cos(i*.524),z:u.z+3*Math.sin(i*.524)}))
- let best=options.map(t=>{let v={...u};move(v,t,Math.min(['wolf','hound'].includes(u.kind)?4:3,Math.max(.5,dist(t,u)-(t===p?1:0))));return v})
+ let best=!clearLine(u,p)?{...u}:options.map(t=>{let v={...u};move(v,t,Math.min(['wolf','hound'].includes(u.kind)?4:3,Math.max(.5,dist(t,u)-(t===p?1:0))));return v})
  .sort((a,b)=>weight(a)-weight(b))[0]
  function weight(v){return dist(v,p)+(sight(v,p)?0:2)+(s.fields.some(f=>local(f)&&['fire','shock','ice'].includes(f.type)&&dist(f,v)<f.r)?6:0)}
- Object.assign(u,{x:best.x,z:best.z})
+ if(!clearLine(u,p))routedMove(u,p,['wolf','hound'].includes(u.kind)?4:3)
+ else Object.assign(u,{x:best.x,z:best.z})
  }
  if(dist(p,u)<=range&&sight(u,p)){
  let cover=standing().find(a=>a!==p&&a.guard&&dist(a,p)<3)
@@ -393,7 +556,7 @@ function advance(){
  s.turn++;tick()
  for(let u of s.units.filter(u=>alive(u)&&u.kind==='ally')){
  let a=enemies().filter(threat).sort((a,b)=>dist(a,u)-dist(b,u))[0]
- if(a){move(u,a,4);if(dist(u,a)<2)hit(a,10)}
+ if(a){routedMove(u,a,4);if(dist(u,a)<2&&sight(u,a))hit(a,10)}
  }
  if(!standing().length||!enemies().some(threat))break
  lineup()
@@ -415,7 +578,7 @@ function defend(){
 }
 function tend(a){
  let p=s.p
- if(!a||a===p||a.hp||dist(a,p)>2.6||s.fight&&p.ap<3||p.mp<6)return false
+ if(!a||a===p||a.hp||!clearLine(a,p)||dist(a,p)>2.6||s.fight&&p.ap<3||p.mp<6)return false
  p.mp-=6;if(s.fight)p.ap-=3;a.hp=Math.ceil(a.max*.3);log(a.name+' снова в строю');return true
 }
 
@@ -433,10 +596,10 @@ function tick(){
  s.fields=s.fields.filter(a=>a.life>0)
 }
 function walk(t,step=.16){
- let p=s.p,before={...p},n=move(p,t,s.fight?p.ap*stride(p):step)
+ let p=s.p,before={...p},n=s.fight?routedMove(p,t,p.ap*stride(p)):move(p,t,step)
  if(s.fight)p.ap=Math.max(0,p.ap-Math.ceil(n/stride(p)-1e-6))
  if(!s.fight)follow()
- else for(let u of enemies())if(!u.stun&&!u.pause&&dist(p,u)>2&&dist(before,u)<=2&&u.reaction!==s.round){u.reaction=s.round;hit(p,5);log('Ответный удар • '+u.name)}
+ else for(let u of enemies())if(!u.stun&&!u.pause&&clearLine(before,u)&&dist(p,u)>2&&dist(before,u)<=2&&u.reaction!==s.round){u.reaction=s.round;hit(p,5);log('Ответный удар • '+u.name)}
  check();return n
 }
 // A formula belongs to its caster. Preview and actual casts use the same resolver.
@@ -561,6 +724,8 @@ function cast(i,t,linked=false){
  if(!linked&&(s.fight&&p.ap<ap||p.mp<cost&&!s.lab))return log('Недостаточно ресурсов')
  let units=s.units.filter(alive),targets=units.filter(a=>dist(a,t)<1.25).sort((a,b)=>dist(a,t)-dist(b,t)),u=targets[0],w=s.walls.find(a=>alive(a)&&dist(a,t)<1)
  let corpse=s.units.find(a=>local(a)&&!a.hp&&a.id===-1&&dist(a,t)<1.5)
+ if(u&&[0,2,3,7,9,10].includes(i)&&!clearLine(p,u))return log("Цель за препятствием")
+ if(i<0&&!w&&u&&!clearLine(p,u))return log('Путь закрыт')
  if(i===11&&!corpse)return log('Выбери останки врага')
  if((i===10||i===7||i===9||i<0&&!w)&&!u)return log('Нужна цель')
  if(i===12&&blocked(t))return log('Путь закрыт')
@@ -736,6 +901,24 @@ function test(){
  let cache=s.loot.filter(a=>a.site);cache.forEach(collect);let balance=s.gold;cache.forEach(collect)
  ok(s.relics.length===6&&balance===s.gold,'Награда без повтора')
  s=fresh(1,'Маг',true);cast(18,s.p);ok(s.units[16].hp===32,'Местная магия')
+ s=fresh()
+ for(let [a,b] of segments){
+ let length=dist(a,b),dx=(b.z-a.z)/length,dz=(a.x-b.x)/length
+ for(let side of [-1.05,0,1.05])ok(clearLine({x:a.x+dx*side,z:a.z+dz*side},{x:b.x+dx*side,z:b.z+dz*side}),'Свободная дорога')
+ }
+ for(let o of solids.filter(o=>!o.zone))ok(blocked(o),'Твёрдый объект '+o.kind)
+ let here={x:4,z:5},beyond={x:4,z:14}
+ ok(!clearLine(here,beyond)&&!sight(here,beyond),'Обзор сквозь дом')
+ let probe={...here};move(probe,beyond,20);ok(probe.z<7&&!blocked(probe),'Столкновение с домом')
+ let walked=routedMove(probe,beyond,40)
+ ok(walked>7&&dist(probe,beyond)<.01,'Обход дома')
+ ok(!blocked({x:22,z:-2})&&clearLine({x:22,z:0},{x:22,z:-4}),'Проход в арку')
+ ok(!clearLine({x:39,z:22},{x:41,z:22}),'Стена заставы')
+ s.p.x=4;s.p.z=-9;settle(s);ok(!blocked(s.p),'Выход из занятой точки сохранения')
+ s=fresh(1,'Маг',true)
+ ok(!cast(12,{x:4,z:-9})&&s.p.x===0,'Телепортация в дом')
+ let pillar=s.walls[0];ok(blocked(pillar),'Целая колонна');pillar.hp=0;ok(!blocked(pillar),'Сломанная колонна')
+ s.zone=1;ok(!blocked({x:0,z:8})&&blocked({x:-5,z:-5}),'Склеп')
  return count
  }finally{s=prev;fx=old}
 }
@@ -811,10 +994,16 @@ function animate(g,u,dt){
  r.fallen=dead
  }
  if(r.fallen&&u.hp){r.fallen=false;r.attack?.stop();r.attack=null}
- let distance=Math.hypot(u.x-r.x,u.z-r.z)
+ let destination=u
+ if(r.zone===s.zone&&!r.blink&&Math.hypot(u.x-r.x,u.z-r.z)>.1&&!clearLine(r,u)){
+ if(!r.route||r.routeX!==u.x||r.routeZ!==u.z){r.route=trail(r,u);r.routeX=u.x;r.routeZ=u.z}
+ if(r.route&&dist(r,r.route)<.01)r.route=r.route.next
+ destination=r.route||u
+ }else r.route=null
+ let distance=dist(destination,r)
  if(distance>9||r.zone!==s.zone||r.blink){r.x=u.x;r.z=u.z;r.zone=s.zone;r.blink=false;distance=0}
  let moving=distance>.001
- if(moving){r.yaw=Math.atan2(u.x-r.x,u.z-r.z);let f=Math.min(1,dt*11/distance);r.x+=(u.x-r.x)*f;r.z+=(u.z-r.z)*f}
+ if(moving){r.yaw=Math.atan2(destination.x-r.x,destination.z-r.z);let f=Math.min(1,dt*11/distance);r.x+=(destination.x-r.x)*f;r.z+=(destination.z-r.z)*f}
  else if(hostile(u))r.yaw=Math.atan2(s.p.x-u.x,s.p.z-u.z)
  g.rotation.y=r.yaw
  let next=(r.fallen||r.attack?.isRunning())?r.attack:moving&&r.walk?r.walk:r.idle
@@ -822,18 +1011,6 @@ function animate(g,u,dt){
  r.mixer.update(dt)
 }
 
-function house(x,z){
- let key=(z<0?['building_blacksmith_red','building_church_blue','building_home_B_blue']:['building_home_A_red','building_tavern_red','building_market_green'])[x/6+1]
- if(prop(world,key,x,z,5.1,z<0?0:Math.PI,true))return
- mesh(world,'box',0x917456,x,1.2,z,4,2.4,3)
- for(let j of [-1,1]){
- mesh(world,'box',0x633535,x+j*1.12,3.05,z,2.85,.25,3.8).rotation.z=-j*.59
- for(let k of [-1,1]){
- mesh(world,'box',0x42322b,x+j*1.95,1.25,z+k*1.5,.18,2.5,.18)
- mesh(world,'box',0xffb546,x+j*1.18,1.4,z+k*1.51,.55,.72,.05,true)
- }}
- mesh(world,'box',0x443832,x+1,3.2,z+.6,.55,2,.56)
-}
 function model(u){
  let g=new T.Group(),enemy=hostile(u),boss=u.kind==='boss',wolf=['wolf','hound'].includes(u.kind),hero=u===s.p
  let c=u.pid!==undefined?[0x395aa4,0x328992,0x784390][u.role]:enemy?0x8c2935:u.kind==='ally'?0x719649:[0x657d84,0x924e39,0x775878][u.id%3]
@@ -902,7 +1079,7 @@ function decor(){
  scenery.traverse(o=>{if(o.isInstancedMesh)o.dispose()});scenery.clear()
  let batch=new T.Group()
  function put(k,x,z,h,angle=0,width=true){prop(batch,k,x,z,h,angle,width)}
- function building(k,x,z,w){put('building_'+k,x,z,w)}
+ for(let tuple of props)put(...tuple)
  for(let x of [-46,0,46]){
  let z=river(x)
  for(let i=-6;i<=6;i++)mesh(batch,'box',i%2?0x866047:0x9b7856,x,.047,z+i*.47,3.24,.088,.43)
@@ -910,27 +1087,6 @@ function decor(){
  mesh(batch,'box',0x60432e,x+j*1.56,.54,z,.14,.12,6)
  for(let i of [-1,0,1])mesh(batch,'box',0x523b2a,x+j*1.56,.35,z+2.7*i,.22,.85,.22)
  }
- }
- for(let a of sites.slice(3)){
- let {x,z,id}=a
- put('torch_lit',x-1.9,z,1.8,0,false)
- put('barrel_small_stack',x+3.4,z-3,1.45)
- if(id===3){for(let k of [-1,1])put('tent',x+4*k,z-4,4,k*.55);put('table_long_decorated_A',x-4,z+2,2.6)}
- if(id===4){building('church_blue',x,z-5,7);building('home_B_blue',x-6,z-2,4.5);building('home_B_blue',x+6,z-2,4.5)}
- if(id===5){put('wall_arched',x,z-5,6);for(let n of [-1,1])put('wall',x+n*6,z-5,6)}
- if(id===6){building('tavern_red',x-5,z,6);put('tent',x+5,z+4,4);for(let k=-2;k<=2;k++)put('barrel_small_stack',x+k*1.65,z-4,1.5)}
- if(id===7){building('market_green',x-5,z,6);building('market_green',x+5,z,5);building('home_A_red',x,z+5,5)}
- if(id===8){building('blacksmith_red',x,z+6,6);for(let j of [-1,1]){put('wall',x+6*j,z,8,Math.PI/2);put('banner_blue',x+3*j,z-3,2,0,false)}}
- }
- let roadDist=(x,z)=>roads.some(path=>path.slice(1).some(([a,b],n)=>{
- let [u,v]=path[n],dx=a-u,dz=b-v,k=clamp(((x-u)*dx+(z-v)*dz)/(dx*dx+dz*dz),0,1)
- return Math.hypot(u+dx*k-x,v+dz*k-z)<2.6
- }))
- for(let i=0;i<970;i++){
- let x=rnd()*120-60,z=rnd()*72-36
- if((Math.abs(x)<26&&Math.abs(z)<9)||sites.some(a=>Math.hypot(x-a.x,z-a.z)<7)||roadDist(x,z)||Math.abs(z-river(x))<3)continue
- if((x>24&&rnd()<.7)||i%5===0)put('rock_single_A',x,z,.5+rnd()*2.2,i,false)
- else put(i%3?'tree_single_A':'tree_single_B',x,z,2+rnd()*3.7,i,false)
  }
  // Combine repeated static geometry in spatial blocks for frustum culling.
  batch.updateMatrixWorld(true)
@@ -954,23 +1110,8 @@ function build(){
  if(cave)mesh(world,'box',0x383744,0,-.3,0,18,.58,20)
  if(!cave){
  decor();world.add(ground,scenery)
-  for(let x of [-6,0,6])for(let z of [-8,8.5])house(x,z)
- for(let i=0;i<70;i++){
- let x=i<70?-9-17*rnd():rnd()*53-26,z=i<70?(rnd()<.5?-1:1)*(4+rnd()*6):(rnd()<.5?-1:1)*(10+rnd()*2),h=2+3*rnd()
- if(prop(world,i%3?'tree_single_A':'tree_single_B',x,z,h,i*2.39))continue
- mesh(world,'tube',0x53392a,x,.72,z,.27,1.5,.27)
- for(let k=0;k<3;k++)mesh(world,'cone',[0x183e36,0x245447,0x326255][k],x,h*(.42+.2*k),z,h*(.6-.11*k),h*.63,h*(.6-.11*k))
- }
- for(let i=0;i<65;i++)mesh(world,'ball',rnd()<.5?0x6a7952:0x384f39,rnd()*51-25.5,0,rnd()*19-9.5,.5,.32,.55)
- }else for(let i=0;i<78;i++)mesh(world,'ball',0x504959,i%2?rnd()*18-9:(i%4?9:-9),.43,i%2?(i%4===1?-10:10):rnd()*19-9,2,2+rnd()*2,2)
- if(!cave){
- prop(world,'building_well_blue',-3.1,-2,2.1,0,true)
- prop(world,'tent',-12,-3,3.2,.7,true)
- prop(world,'barrel_small_stack',4,4,1.05)
- prop(world,'table_long_decorated_A',-4,4,2.3,.3,true)
- prop(world,'wall_arched',22,-2.8,4,0,true)
- for(let i=0;i<18;i++)prop(world,'rock_single_A',i*2.9-25,i%2?6.4:-6.2,.55+(i%4)*.21,i)
- }else{
+ }else for(let i=0;i<78;i++)mesh(world,'ball',0x504959,i%2?rnd()*18-9:(i%4?9.5:-9.5),.43,i%2?(i%4===1?-10.6:10.6):rnd()*19-9,2,2+rnd()*2,2)
+ if(cave){
  for(let i=-2;i<=2;i++){
  prop(world,'wall',4*i,-9.6,4.02,0,true)
  for(let j=-2;j<=2;j++){
@@ -1279,7 +1420,7 @@ function start(){
  if(!eligible.includes(d.skill))d.skill=eligible[0]
  let v=birth(d,name,false),p=v.p,offsetY=$('panel')?.scrollTop||0
  removePreview();displayHero=p
- show('<div class="editor"><small>PROJECT ASCENSION　 /　 0.7</small><h1>Колокол Эйры</h1>'+
+ show('<div class="editor"><small>PROJECT ASCENSION　 /　 0.7.1</small><h1>Колокол Эйры</h1>'+
  '<div class="launch">'+btn('Начать путь',()=>begin(false),true)+btn('Песочница',()=>begin(true))+btn('Загрузить',()=>persist(false))+'</div><div id="msg"></div>'+
  '<div class="identity"><div><canvas id="portrait" width="300" height="390"></canvas><div class="spin">'+btn('↶',()=>spin-=.6)+btn('↷',()=>spin+=.6)+'</div></div><div>'+
  '<label>Имя<input id="name" maxlength="16" value="'+normalizeName(name)+'"></label>'+
@@ -1408,12 +1549,12 @@ function interact(t){
  }
  if(selected!==null){preview(t);return}
  let u=s.units.filter(alive).sort((a,b)=>dist(t,a)-dist(t,b))[0]
- if(u&&dist(u,t)<.86&&dist(u,p)<3){
+ if(u&&dist(u,t)<.86&&dist(u,p)<3&&clearLine(p,u)){
  if(u.kind==='boss'&&s.seal===1&&u.hp){show('<h2>Безгласный</h2><p>Печать вместо крови. Пусть спящие останутся спать.</p>'+btn('Отдать печать',()=>{offer(10);close()}));return}
  if(u.kind==='npc'&&!s.fight){talk(u);return}
  if(hostile(u)){cast(-1,u);refresh();return}
  }
- let loot=s.loot.find(a=>local(a)&&dist(t,a)<1&&dist(a,p)<2.6)
+ let loot=s.loot.find(a=>local(a)&&dist(t,a)<1&&dist(a,p)<2.6&&clearLine(p,a))
  if(loot){
  if(loot.site)collect(loot)
  else if(loot.name==='Печать')s.seal=1
@@ -1542,7 +1683,7 @@ function frame(now){
  for(let j=0;j<Math.ceil(dt*30);j++){
  let moved=walk(dest,dt*(inWater(p)?2.4:5)/Math.ceil(dt*30))
  if(discover())refresh()
- if(s.fight||dist(p,dest)<.17||moved<.001){dest=s.fight?null:dest.next||null;refresh();break}
+ if(s.fight||dist(p,dest)<.001||moved<.001){dest=s.fight?null:dest.next||null;refresh();break}
  }
  mini()
  }
