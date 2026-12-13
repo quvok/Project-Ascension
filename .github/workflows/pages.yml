@@ -95,6 +95,28 @@ jobs:
           targetRig.reaction.at=0
           animate(actors.get(target),target,.04)
           if(targetRig.attack?.getClip().name!=='Death_A')throw Error('Death animation missing')
+          s=fresh(1,'Каэль')
+          selected=null
+          close()
+          const buttonWith=(q,name)=>[...document.querySelectorAll(q)].find(b=>b.textContent.includes(name))
+          buttonWith('#keys button','Плетение').click()
+          $('rune0').value='1'
+          $('rune0').dispatchEvent(new Event('change'))
+          $('rune1').value='3'
+          $('rune1').dispatchEvent(new Event('change'))
+          $('newname').value='Грозовой след'
+          buttonWith('#panel button','Сплести').click()
+          if(selected!==100||!buttonWith('#keys button','Грозовой след'))throw Error('Missing custom spell')
+          const wolf=s.units[10]
+          Object.assign(wolf,{x:2,z:0,hp:60})
+          check()
+          refresh()
+          const original=JSON.stringify(s)
+          interact(wolf)
+          if($('forecast').hidden||!$('prediction').textContent.includes('-20')||JSON.stringify(s)!==original)throw Error('Invalid forecast')
+          frame(70)
+          $('applyCast').click()
+          if(wolf.hp!==40||s.p.mp!==34||s.p.ap!==3||!$('forecast').hidden)throw Error('Spell confirmation failed')
           document.body.dataset.smoke='passed'
           """
           Path('_site/check.html').write_text(page.replace('start();requestAnimationFrame(frame)','start();'+script))
