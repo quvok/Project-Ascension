@@ -33,6 +33,16 @@ h1{font-size:clamp(24px,5vw,47px);letter-spacing:4px}small{color:#c3b9a2}p{line-
 .resonance,.stored{border-top:1px solid #76613c;padding:10px 0}
 #newname{max-width:95%}
 @media(max-height:520px){#forecast{bottom:105px;padding:4px;max-width:65vw}#prediction{margin:2px;max-height:9vh}}
+#panel:has(.editor){width:min(630px,96vw);max-height:94dvh;padding:18px}
+.editor h1{font-size:clamp(23px,5vw,36px);margin:8px 0}
+.identity,.pair,.points{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.identity{margin-top:14px;align-items:center}
+.editor label{color:#d0b988;font-size:14px;display:block}
+.editor input,.editor select{display:block;width:100%;margin:4px 0 7px;min-width:0;font-size:15px}
+#portrait{width:100%;max-width:215px;margin:auto;border:1px solid #85704d;background:radial-gradient(#294346,#10191d)}
+.spin{text-align:center}.points{margin:12px 0}.points>div{padding:9px;background:#ffffff06;border-left:1px solid #867451}
+.points button,.spin button{min-width:38px}.editor p{margin:10px 0}.launch button{margin:3px 4px 4px 0}
+@media(max-width:500px){.editor select,.editor input{padding:5px}.editor label{font-size:12px}.points>div{padding:6px}.points b{letter-spacing:0}.identity{grid-template-columns:42% 1fr}.editor p{font-size:14px}}
 </style>
 <canvas id="view"></canvas><div id="order"></div><aside id="stats"></aside><section><b id="region"></b><canvas id="map" width="184" height="76"></canvas><div id="cam"></div></section><div id="feed"></div><nav id="hud"></nav><div id="forecast" hidden><b id="aimTitle"></b><div id="prediction"></div><button id="applyCast">Применить</button><button id="cancelCast">Отмена</button></div><div id="modal"><div id="panel">Загрузка Three.js… Нужны интернет и WebGL 2.</div></div>
 <script>
@@ -48,7 +58,53 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {clone as cloneRig} from 'three/addons/utils/SkeletonUtils.js'
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js'
 
-const roles=['Воин','Маг','Некромант'],ranks=['Ученик','Маг','Высший маг','Архимаг','Великий архимаг','Полубог']
+const roles=['Воин','Маг','Некромант','Паладин','Призыватель','Следопыт','Убийца','Друид','Боевой маг','Алхимик','Иллюзионист','Колдун']
+const paths=[
+ [105,[4,5,7],0,0],[72,[0,1,2,3],2,1],[84,[10,11,5],5,2],
+ [98,[4,5,0],3,0],[77,[11,7,4],7,1],[88,[1,3,7],4,3],
+ [81,[10,6,7],1,2],[86,[1,2,5],5,4],[92,[0,4,3],0,0],
+ [83,[6,0,1],2,3],[74,[7,4,2],6,2],[79,[10,0,3],7,1]
+]
+const peoples=[
+ ['Человек','Вольные берега',85,6,'physical',10,5,1,1],
+ ['Эльф','Певчие ветви',540,1,'shock',25,2,0,1.05],
+ ['Дворф','Медные своды',290,3,'physical',25,4,1,.8],
+ ['Демонид','Пепельная кровь',360,5,'fire',50,10,-1,1.04],
+ ['Драконид','Дом углей',220,0,'fire',40,8,0,1.13],
+ ['Нежить','Возвращённые',null,7,'arcane',35,11,-1,1],
+ ['Зверолюд','Стая бурь',115,4,'shock',40,7,0,.98],
+ ['Высший эльф','Полуденная башня',1100,2,'arcane',25,9,0,1.09]
+]
+const types={physical:'физический урон',fire:'огонь',shock:'электричество',arcane:'чары'}
+const attrs=['Сила','Ловкость','Интеллект','Телосложение','Восприятие','Воля','Харизма','Магический потенциал']
+const gains=['+2 к урону в ближнем бою','+0,15 м за ОД и +1 к инициативе','+1 к урону чарами','+6 здоровья','+0,5 м к дальности чар','+1 мана за ход','−1 монета за привал и +1 доверие за 2 очка','+5 к запасу маны']
+const origins=[['Речной порт',4],['Соляная шахта',0],['Монастырь',5],['Двор наместника',6],['Приют магов',7]]
+const stories=[['Изгнанник','Унёс с собой кошель капитана. +18 монет.'],['Архивист','Сохранил лист из сгоревшей книги. +2 очка знаний.'],['Дозорный','Провёл ночь на стене. +12 здоровья.'],['Посланник','Принёс письмо старосте. +2 доверия.']]
+const looks=['Knight','Mage','Rogue_Hooded','Rogue','Barbarian'],outfits=['Доспехи','Мантия','Капюшон','Кожаная броня','Меха']
+const tones=[['Натуральный',0xffffff],['Рубин',0xff8888],['Лазурь',0x80baff],['Нефрит',0x92ffc4],['Аметист',0xcd98ff]]
+const stat=(p,i)=>p.stats?.[i]||0,capacity=p=>40+5*stat(p,7),stride=p=>1.35+.15*stat(p,1),reach=p=>10+.5*stat(p,4)
+function draftHero(role=1){return {role,race:0,origin:0,past:0,look:paths[role][3],tone:0,extra:[0,0,0,0,0,0,0,0],skill:6}}
+function allocated(d){
+ let v=[...d.extra]
+ for(let i of [paths[d.role][2],peoples[d.race][3],origins[d.origin][1]])v[i]++
+ return v
+}
+function birth(d,name,lab){
+ let v=fresh(d.role,normalizeName(name).slice(0,16)||'Каэль',lab),p=v.p,r=peoples[d.race]
+ Object.assign(p,{race:d.race,origin:d.origin,past:d.past,look:d.look,tone:d.tone,stats:allocated(d)})
+ p.max+=6*stat(p,3)+(p.past===2?12:0);p.hp=p.max;p.mp=capacity(p);p.init+=stat(p,1)
+ v.rep=r[7]+Math.floor(stat(p,6)/2)+(p.past===3?2:0)
+ if(p.past===0)v.gold+=18
+ if(p.past===1)v.points+=2
+ p.known=[...new Set([...p.known,r[6],d.skill])];v.known=p.known
+ return v
+}
+function restCost(){return Math.max(1,6-stat(party().find(a=>a.pid===0)||s.p,6))}
+function reduced(p,n,type){
+ let r=peoples[p.race]
+ return r&&r[4]===type?Math.round(n*(100-r[5])/100):n
+}
+const ranks=['Ученик','Маг','Высший маг','Архимаг','Великий архимаг','Полубог']
 const spells=[
 ['Искра',1,'Поджигает цель и землю',0xff682a],
 ['Роса',1,'Заливает участок водой',0x32baff],
@@ -83,9 +139,9 @@ const folk=[
 ['Лис',16,-5,'Могильщик','Фиолетовый огонь ведёт в склеп. За дверью нет солнца.']]
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z),clamp=(n,a,b)=>Math.max(a,Math.min(n,b))
 function fresh(role=1,name='Каэль',lab=false){
- let p={x:0,z:0,name,hp:[105,72,84][role],mp:40,shield:0,ap:6}
+ let p={x:0,z:0,name,hp:paths[role][0],mp:40,shield:0,ap:6}
  p.max=p.hp
- let s={role,lab,p,zone:0,time:9,turn:0,fight:false,xp:0,level:1,gold:18,points:2,casts:0,seal:0,q:['','',''],bag:['Дорожный клинок'],gear:0,known:lab?spells.map((_,i)=>i):[[4,5,7],[0,1,2,3],[10,11,5]][role],log:[],units:[],fields:[],walls:[],loot:[]}
+ let s={role,lab,p,zone:0,time:9,turn:0,fight:false,xp:0,level:1,gold:18,points:2,casts:0,seal:0,q:['','',''],bag:['Дорожный клинок'],gear:0,known:lab?spells.map((_,i)=>i):[...paths[role][1]],log:[],units:[],fields:[],walls:[],loot:[]}
  function add(name,x,z,hp,kind,zone=0,id=-1){s.units.push({name,x,z,hp,max:hp,kind,zone,id,stun:0})}
  folk.forEach(([n,x,z],i)=>add(n,x,z,28,'npc',0,i))
  add('Волк',-16,1,21,'wolf');add('Волк',-20,-3,21,'wolf')
@@ -106,10 +162,10 @@ function xp(n){
 function quest(i,out){if(s.q[i])return;s.q[i]=out;s.rep+=out==='Печать продана'?-2:1;
  if(i===2){s.fate=out==='Страж пал'?'broken':'bound';s.points+=4}
  s.gold+=15;xp(35);log(out+' • +15 монет')}
-function hit(u,n){
+function hit(u,n,type='physical'){
  if(u.hp<=0)return
  if(u.pause>0){u.pending=(u.pending||0)+n;log(u.name+' • отложено '+u.pending);return}
- if(u.pid!==undefined){let block=Math.min(n,u.shield);u.shield-=block;n=Math.max(0,n-block-(u.role===0?2:0))}
+ if(u.pid!==undefined){n=reduced(u,n,type);let block=Math.min(n,u.shield);u.shield-=block;n=Math.max(0,n-block-(u.role===0?2:0))}
  else if(u.kind==='npc'){u.kind='guard';s.rep-=2;log('Насилие в деревне • доверие −2');s.gold=Math.max(0,s.gold-3)}
  u.hp=Math.max(0,u.hp-n);if(n)reactToHit(u);log(u.name+' −'+n)
  if(!u.hp&&u.pid===undefined&&u.kind!=='ally'){
@@ -227,7 +283,7 @@ function enemyTurn(u){
  u.awake=true;log('Второй звон • Страж пробудился')
  for(let x of [-3,3])s.units.push({x,z:-6,hp:18,max:18,zone:1,name:'Отзвук',id:-1,kind:'shade',alert:true,stun:0})
  }
- if(boss&&s.round%3===0){for(let a of targets)if(dist(a,u)<6){fx(u,a,0xae72ff,4);hit(a,12)}return}
+ if(boss&&s.round%3===0){for(let a of targets)if(dist(a,u)<6){fx(u,a,0xae72ff,4);hit(a,12,'arcane')}return}
  if(dist(p,u)>range||!sight(u,p)){
  let options=[p]
  for(let i=0;i<12;i++)options.push(bound({x:u.x+3*Math.cos(i*.524),z:u.z+3*Math.sin(i*.524)}))
@@ -239,7 +295,7 @@ function enemyTurn(u){
  if(dist(p,u)<=range&&sight(u,p)){
  let cover=standing().find(a=>a!==p&&a.guard&&dist(a,p)<3)
  let victim=cover||p
- fx(u,victim,0xff5566,1);hit(victim,boss?15:7)
+ fx(u,victim,0xff5566,1);hit(victim,boss?15:7,ranged?'arcane':'physical')
  }
 }
 function advance(){
@@ -254,7 +310,7 @@ function advance(){
  lineup()
  }
  let a=resolve(s.queue[0])
- if(a?.hp&&a.pid!==undefined){swap(a);s.p.ap=6;s.p.guard=false;s.p.mp=Math.min(40,s.p.mp+8);return}
+ if(a?.hp&&a.pid!==undefined){swap(a);s.p.ap=6;s.p.guard=false;s.p.mp=Math.min(capacity(s.p),s.p.mp+8+stat(s.p,5));return}
  s.queue.shift()
  if(a?.hp)enemyTurn(a)
  }
@@ -279,7 +335,7 @@ function tick(){
  if(!s.fight)enemies().filter(u=>u.pause>0).forEach(thaw)
  for(let a of s.fields.filter(local)){
  for(let u of [...s.units.filter(alive),...standing()])if(dist(a,u)<a.r){
- if(['fire','shock'].includes(a.type))hit(u,5)
+ if(['fire','shock'].includes(a.type))hit(u,5,a.type)
  if(['ice','shock'].includes(a.type)&&hostile(u))u.stun=Math.max(1,u.stun)
  }
  if(a.type==='fire')for(let b of s.fields)if(local(b)&&b.type==='oil'&&dist(a,b)<a.r+b.r){b.type='fire';b.r=3.5}
@@ -288,8 +344,8 @@ function tick(){
  s.fields=s.fields.filter(a=>a.life>0)
 }
 function walk(t,step=.16){
- let p=s.p,before={...p},n=move(p,t,s.fight?p.ap*1.35:step)
- if(s.fight)p.ap=Math.max(0,p.ap-Math.ceil(n/1.35-1e-6))
+ let p=s.p,before={...p},n=move(p,t,s.fight?p.ap*stride(p):step)
+ if(s.fight)p.ap=Math.max(0,p.ap-Math.ceil(n/stride(p)-1e-6))
  if(!s.fight)follow()
  else for(let u of enemies())if(!u.stun&&!u.pause&&dist(p,u)>2&&dist(before,u)<=2&&u.reaction!==s.round){u.reaction=s.round;hit(p,5);log('Ответный удар • '+u.name)}
  check();return n
@@ -411,7 +467,7 @@ function cast(i,t,linked=false){
  if(self)t=friend||p
  if(i!==12&&i!==15&&i>=0&&!sight(p,t))return log('Обзор закрыт колонной или паром')
  if(i===12&&dist(bound(t),t)>.1)return log('За границей области')
- if(dist(p,t)>(i<0?2.4:10))return log('Слишком далеко')
+ if(dist(p,t)>(i<0?2.4:reach(p)))return log('Слишком далеко')
  if(!linked&&(s.fight&&p.ap<ap||p.mp<cost&&!s.lab))return log('Недостаточно ресурсов')
  let units=s.units.filter(alive),targets=units.filter(a=>dist(a,t)<1.25).sort((a,b)=>dist(a,t)-dist(b,t)),u=targets[0],w=s.walls.find(a=>alive(a)&&dist(a,t)<1)
  let corpse=s.units.find(a=>local(a)&&!a.hp&&a.id===-1&&dist(a,t)<1.5)
@@ -421,7 +477,7 @@ function cast(i,t,linked=false){
  if(!linked&&s.fight)p.ap-=ap
  if(!linked&&!s.lab)p.mp-=cost
  if(i>=0)s.casts++
- let bonus=s.level-1,damage=(a,n)=>{if(a){hit(a,n+bonus);if(hostile(a))a.alert=true}}
+ let bonus=s.level-1+(i<0?2*stat(p,0):stat(p,2)),damage=(a,n)=>{if(a){hit(a,n+bonus);if(hostile(a))a.alert=true}}
  function blast(v,r,n){for(let a of units)if(dist(a,v)<r)damage(a,n);surface(v,'fire',r)}
  function push(a){move(a,{x:a.x+(a.x-p.x)*5,z:a.z+(a.z-p.z)*5},4)}
  let links=i===9?enemies().filter(a=>a!==u&&dist(u,a)<5).sort((a,b)=>dist(a,u)-dist(b,u)).slice(0,2):[]
@@ -467,14 +523,14 @@ function offer(id){
  if(id===8)s.gold+=30
  if(id===10){s.units.find(a=>a.kind==='boss').kind='ally';quest(2,'Страж принял клятву');check()}
  }
- if(id===4){party().forEach(p=>{p.hp=p.max;p.mp=40})}
+ if(id===4){party().forEach(p=>{p.hp=p.max;p.mp=capacity(p)})}
 }
 
 
 function campRest(){
- if(s.fight||s.gold<6)return false
- s.gold-=6;s.time=(s.time+8)%24
- for(let a of party()){a.hp=a.max;a.mp=40;a.shield=0}
+ if(s.fight||s.gold<restCost())return false
+ s.gold-=restCost();s.time=(s.time+8)%24
+ for(let a of party()){a.hp=a.max;a.mp=capacity(a);a.shield=0}
  s.fields=s.fields.filter(f=>!local(f));rally();log('Отряд отдохнул • прошло 8 часов');return true
 }
 function vow(a){
@@ -563,6 +619,16 @@ function test(){
  inscribe(4,5,'Заря');ok(commitSpell(101,s.p)&&s.p.shield===34,'Второе сердце')
  inscribe(17,18,'Сумерки');guard=s.units[10];guard.x=1;guard.z=0;check()
  ok(commitSpell(102,guard)&&guard.pending===42&&s.p.ap===0,'Последний час')
+ for(let role=0;role<paths.length;role++)for(let race=0;race<peoples.length;race++){
+ let d=draftHero(role);d.race=race;d.extra[7]=6
+ let state=birth(d,'Лир',false),hero=state.p
+ ok(hero.max>0&&hero.mp>=70&&hero.stats.reduce((a,b)=>a+b)===9&&hero.known.includes(peoples[race][6])&&paths[role][1].every(i=>hero.known.includes(i))&&new Set(hero.known).size===hero.known.length,'Народ и архетип '+role+' / '+race)
+ }
+ let d=draftHero(4);d.race=3;d.extra[6]=3;d.extra[0]=3;d.tone=2
+ s=birth(d,'Тест',false);let hp=s.p.hp;hit(s.p,10,'fire')
+ ok(s.p.hp===hp-5&&restCost()===3,'Сопротивление и харизма')
+ let loaded=migrate(JSON.parse(JSON.stringify(s)))
+ ok(loaded.p.tone===2&&loaded.p.stats[0]===3&&loaded.p.race===3,'Сохранение героя')
  return count
  }finally{s=prev;fx=old}
 }
@@ -619,7 +685,8 @@ function costume(g,u,key,height){
  let body=cloneRig(a.root),mixer=new T.AnimationMixer(body)
  let idle=a.clips.find(c=>/^idle$/i.test(c.name))||a.clips.find(c=>/idle/i.test(c.name))
  let walk=a.clips.find(c=>/running_a|walking_a/i.test(c.name))||a.clips.find(c=>/run|walk/i.test(c.name))
- let scale=height/a.size.y
+ let scale=height*(peoples[u.race]?.[8]||1)/a.size.y
+ if(u.tone)body.traverse(o=>{if(o.isMesh){o.material=o.material.clone();o.material.color.multiply(new T.Color(tones[u.tone][1]))}})
  body.scale.multiplyScalar(scale);body.position.y-=a.base*scale
  rig={body,key,mixer,idle:idle&&mixer.clipAction(idle),walk:walk&&mixer.clipAction(walk),x:u.x,z:u.z,yaw:0}
  rigs.set(u,rig)
@@ -668,7 +735,7 @@ function model(u){
  let rig=rigs.get(u);g.add(rig.body);g.userData.rig=rig;return
  }
  if(!u.hp){mesh(g,'ball',0xb7ac94,0,.13,0,.58,.35,.42);return}
- let key=u.pid!==undefined?['Knight','Mage','Rogue_Hooded'][u.role]:boss?'Knight':enemy?'Rogue_Hooded':['Mage','Knight','Rogue','Barbarian','Mage','Rogue'][u.id%6]
+ let key=u.pid!==undefined?looks[u.look??paths[u.role][3]]:boss?'Knight':enemy?'Rogue_Hooded':['Mage','Knight','Rogue','Barbarian','Mage','Rogue'][u.id%6]
  if(!wolf&&costume(g,u,key,u.pid!==undefined?2.02:1.9)){}
  else if(wolf){mesh(g,'ball',0x584c45,0,.45,0,.7,.8,1.4);mesh(g,'ball',0x92867c,0,.72,.55,.64);for(let j of [-1,1])mesh(g,'cone',0x342c28,j*.2,1,.48,.21,.33,.2)}
  else{
@@ -961,9 +1028,85 @@ function show(content,exit=true){
  modal=true;dest=null
  $('modal').innerHTML='<div id="panel">'+(exit?btn('Закрыть ×',close):'')+content+'</div>'
 }
+const fitting=new T.Scene(),portraitCam=new T.OrthographicCamera(-1.06,1.06,1.38,-1.38,.1,15)
+portraitCam.position.set(0,1.42,5);portraitCam.lookAt(0,1.13,0)
+const keyLight=new T.DirectionalLight(0xffe6be,2.4),rimLight=new T.DirectionalLight(0x74ddff,3.8)
+keyLight.position.set(3,5,4);rimLight.position.set(-2,3,-4)
+fitting.add(new T.HemisphereLight(0xdce9ff,0xa57462,1.65),keyLight,rimLight)
+fitting.background=new T.Color(0x132229)
+let displayHero=null,turntable=null,spin=.35
+function removePreview(){
+ if(turntable){
+ fitting.remove(turntable)
+ if(displayHero?.tone)turntable.traverse(o=>{if(o.isMesh)o.material.dispose()})
+ }
+ displayHero=turntable=null
+}
+function portrait(dt){
+ let target=$('portrait')
+ if(!target){if(turntable)removePreview();return}
+ if(!displayHero)return
+ if(!turntable){
+ let g=new T.Group()
+ if(!costume(g,displayHero,looks[displayHero.look],2.04))return
+ turntable=g;fitting.add(g);let rig=g.userData.rig;rig.idle?.play()
+ }
+ turntable.userData.rig.mixer.update(dt)
+ turntable.rotation.y=spin
+ let d=renderer.getPixelRatio(),height=Math.min(300,Math.floor(canvas.height/d),Math.floor(canvas.width/d)),width=Math.floor(height*.77)
+ renderer.setScissorTest(true);renderer.setScissor(0,0,width,height);renderer.setViewport(0,0,width,height)
+ renderer.render(fitting,portraitCam)
+ target.getContext('2d').drawImage(canvas,0,canvas.height-Math.floor(height*d),Math.floor(width*d),Math.floor(height*d),0,0,target.width,target.height)
+ renderer.setScissorTest(false);renderer.setViewport(0,0,innerWidth,innerHeight)
+}
+function describeRace(i){
+ let r=peoples[i]
+ return '<b>'+r[1]+'</b> · '+(r[2]?r[2]+' лет':'не стареют')+'<br>Сопротивление · '+types[r[4]]+' '+r[5]+'%<br>Дар · '+spells[r[6]][0]+'　 Доверие Эйры '+(r[7]>0?'+':'')+r[7]
+}
+function biography(p){
+ if(!p.stats)return ''
+ return '<p>'+peoples[p.race][0]+' · '+origins[p.origin][0]+' · '+stories[p.past][0]+'</p><small>'+describeRace(p.race)+'</small><div class="points">'+attrs.map((n,i)=>'<div>'+n+' <b>'+p.stats[i]+'</b></div>').join('')+'</div><small>За 1 ОД · '+stride(p).toFixed(2)+' м　 Чары · '+reach(p)+' м　 Инициатива · '+p.init+'</small>'
+}
 function start(){
- function begin(lab){s=fresh(+$('role').value,$('name').value.replace(/[^а-яёa-z0-9 -]/gi,'').trim()||'Каэль',lab);selected=null;close()}
- show('<small>PROJECT ASCENSION　 /　 0.5　 /　 ПЛЕТЕНИЕ ЧАР</small><h1>Колокол Эйры</h1><p>Колокол звенит под землёй. Деревня слышит в нём голоса тех, кого ещё вчера хоронили. До следующего удара успей решить, кому достанется печать.</p><input id="name" maxlength="16" value="Каэль"><select id="role">'+roles.map((n,i)=>'<option value="'+i+'" '+(i===1?'selected':'')+'>'+n+'</option>').join('')+'</select><p>'+btn('Начать путь',()=>begin(false))+btn('Песочница',()=>begin(true))+btn('Загрузить',()=>persist(false))+'</p><small>Поговори с Талем, Руной и Веем, чтобы собрать отряд. Нажми на землю для движения. Подойди к жителю и нажми на него. Для удара или магии сначала выбери действие, затем цель. Золотые кольца отмечают жителей, синие — находки, лиловые — переходы.</small><br><small>Модели · Kay Lousberg, KayKit · CC0</small><p id="msg"></p>',!!$('hud').innerHTML&&s.p.hp>0)
+ let d=draftHero(),name='Каэль'
+ function begin(lab){
+ name=$('name').value
+ s=birth(d,name,lab);selected=null;clock=0;removePreview();close()
+ }
+ function field(id,title,values){
+ return '<label>'+title+'<select id="'+id+'">'+values.map((v,i)=>'<option value="'+i+'" '+(d[id]===i?'selected':'')+'>'+v+'</option>').join('')+'</select></label>'
+ }
+ function paint(){
+ let left=6-d.extra.reduce((a,b)=>a+b,0),picks=paths[d.role][1],r=peoples[d.race]
+ let eligible=spells.map((v,i)=>i).filter(i=>spells[i][1]===1&&i!==r[6]&&!picks.includes(i))
+ if(!eligible.includes(d.skill))d.skill=eligible[0]
+ let v=birth(d,name,false),p=v.p,offsetY=$('panel')?.scrollTop||0
+ removePreview();displayHero=p
+ show('<div class="editor"><small>PROJECT ASCENSION　 /　 0.6</small><h1>Колокол Эйры</h1>'+
+ '<div class="launch">'+btn('Начать путь',()=>begin(false),true)+btn('Песочница',()=>begin(true))+btn('Загрузить',()=>persist(false))+'</div><div id="msg"></div>'+
+ '<div class="identity"><div><canvas id="portrait" width="300" height="390"></canvas><div class="spin">'+btn('↶',()=>spin-=.6)+btn('↷',()=>spin+=.6)+'</div></div><div>'+
+ '<label>Имя<input id="name" maxlength="16" value="'+normalizeName(name)+'"></label>'+
+ field('race','Народ',peoples.map(r=>r[0]))+field('role','Архетип',roles)+
+ field('look','Облик',outfits)+field('tone','Оттенок',tones.map(t=>t[0]))+'</div></div>'+
+ '<p>'+describeRace(d.race)+'</p><div class="pair">'+field('origin','Происхождение',origins.map(o=>o[0]))+field('past','Прошлое',stories.map(t=>t[0]))+'</div>'+
+ '<p>'+stories[d.past][1]+' '+origins[d.origin][0]+' даёт +1 к параметру «'+attrs[origins[d.origin][1]]+'».</p>'+
+ '<label>Дополнительное умение<select id="skill">'+eligible.map(i=>'<option value="'+i+'" '+(i===d.skill?'selected':'')+'>'+titleOf(i)+'</option>').join('')+'</select></label>'+
+ '<p><small>'+spells[d.skill][2]+'</small><br>На старте · '+p.known.map(titleOf).join(' · ')+'</p>'+
+ '<h2>Характеристики · '+left+' очк.</h2><small>Распредели до шести очков. Дары народа, архетипа и происхождения уже учтены.</small>'+
+ '<div class="points">'+attrs.map((n,i)=>'<div><b>'+n+'　'+p.stats[i]+'</b><br><small>'+gains[i]+'</small><br>'+
+ (d.extra[i]?btn('−',()=>{d.extra[i]--;redraw()}):'')+(left?btn('+',()=>{d.extra[i]++;redraw()}):'')+'</div>').join('')+'</div>'+
+ '<p>Здоровье '+p.max+'　Мана '+p.mp+'　Инициатива '+p.init+'<br>Монеты '+v.gold+'　Доверие '+v.rep+'　Знания '+v.points+'</p>'+
+ btn('Начать путь',()=>begin(false),true)+btn('Сбросить очки',()=>{d.extra.fill(0);redraw()})+
+ '<p><small>Подойди к Талю, Руне или Вею и заговори с ними, чтобы собрать отряд. На телефоне коснись цели и нажми «Применить». В песочнице сразу открыты все чары.</small></p><small>Модели · Kay Lousberg, KayKit · CC0</small></div>',!!$('hud').innerHTML&&s.p.hp>0)
+ for(let id of ['race','role','look','tone','origin','past','skill'])$(id).onchange=()=>{
+ d[id]=+$(id).value
+ if(id==='role')d.look=paths[d.role][3]
+ redraw()
+ }
+ $('panel').scrollTop=offsetY
+ }
+ function redraw(){name=$('name').value;paint()}
+ paint()
 }
 function persist(write){
  const fail=()=>{if($('msg'))$('msg').textContent='Нет доступного сохранения или хранилище закрыто';else{log('Ошибка хранилища');refresh()}}
@@ -1046,11 +1189,11 @@ function camp(){
  return '<p><b>'+a.name+' · '+roles[a.role]+'</b>　'+a.hp+'/'+a.max+' ♥　'+a.mp+' маны<br>'+(r?'<small>'+r[5]+'</small><br>'+(a.vow?answer:met?btn('Поговорить у костра',()=>{vow(a);refresh();camp()}):s.fate&&a.pid!==5?'Мы хотели разного. Я запомню твой выбор.':r[4]):'Инициатива '+a.init)+'</p>'
  }).join('')
  show('<h2>Привал</h2>Доверие Эйры '+s.rep+'　 Монет '+s.gold+lines+
- (s.gold>=6?btn('Отдых на 8 часов · 6 монет',()=>{campRest();close()}):'Не хватает монет на отдых')+
+ (s.gold>=restCost()?btn('Отдых на 8 часов · '+restCost()+' мон.',()=>{campRest();close()}):'Не хватает монет на отдых')+
  (s.fate?'<hr><h2>Суд Эйры</h2>'+(s.decree?edicts[s.decree]:!home?'Вернитесь в центр деревни.':'<p>Кто будет править после последнего звона? Решение необратимо.</p>'+[1,2,3].filter(i=>i===3||i===1&&s.rep>0||i===2&&s.fate==='bound').map(i=>btn(edicts[i]+['',' · +15 здоровья всем',' · остановка времени',' · 80 монет, вражда со стражей'][i],()=>{decree(i);close()})).join('')):''))
 }
 function inventory(){
- show('<h2>'+s.p.name+' · '+roles[s.p.role]+'</h2><p>Уровень '+s.level+'　 Опыт '+s.xp+' / '+40*s.level+'</p><p>Монет '+s.gold+'　 Барьер '+s.p.shield+'</p>'+s.bag.map((n,i)=>btn(n+'　+'+6*i,()=>{s.gear=i;refresh();inventory()},i===s.gear)).join('')+(s.seal===1?'<p>Печать Эйры</p>':'')+'<p>Золотая рамка отмечает выбранный клинок. Бонус действует в ближнем бою.</p>')
+ show('<h2>'+s.p.name+' · '+roles[s.p.role]+'</h2>'+biography(s.p)+'<p>Уровень '+s.level+'　 Опыт '+s.xp+' / '+40*s.level+'</p><p>Монет '+s.gold+'　 Барьер '+s.p.shield+'</p>'+s.bag.map((n,i)=>btn(n+'　+'+6*i,()=>{s.gear=i;refresh();inventory()},i===s.gear)).join('')+(s.seal===1?'<p>Печать Эйры</p>':'')+'<p>Золотая рамка отмечает выбранный клинок. Бонус действует в ближнем бою.</p>')
 }
 function talk(u){
  let i=u.id,b='',spec=recruits[i]
@@ -1097,7 +1240,7 @@ function refresh(){
  dirty=true;handlers={};index=0
  let p=s.p
  function bar(n,max,c){return '<div class="bar" style="background:linear-gradient(to right,'+c+' '+100*n/max+'%,#17181b 0)">'+n+' / '+max+'</div>'}
- $('stats').innerHTML='<b>'+p.name+'　·　'+s.level+'</b>'+bar(p.hp,p.max,'#932e36')+bar(p.mp,40,'#22578b')+'<small>'+(s.lab?'Песочница':roles[s.p.role])+'　'+(s.fight?'ОД '+p.ap:'Щит '+p.shield)+'</small>'
+ $('stats').innerHTML='<b>'+p.name+'　·　'+s.level+'</b>'+bar(p.hp,p.max,'#932e36')+bar(p.mp,capacity(p),'#22578b')+'<small>'+(s.lab?'Песочница':roles[s.p.role])+'　'+(s.fight?'ОД '+p.ap:'Щит '+p.shield)+'</small>'
  $('stats').innerHTML+='<div id="roster">'+party().sort((a,b)=>a.pid-b.pid).map(a=>btn((a===s.p?'◆ ':'◇ ')+a.name+'　'+(a.hp?a.hp+' ♥':'Пал'),()=>{
  if(!a.hp){if(!tend(a))log('Подойди ближе • 6 маны, 3 ОД')}
  else if(selected!==null&&recipe(selected).some(i=>[4,5].includes(i))){preview(a);return}
@@ -1153,12 +1296,12 @@ function frame(now){
  for(let j=0;j<Math.ceil(dt*30);j++)if(walk(dest,dt*5/Math.ceil(dt*30))<.001||s.fight||dist(p,dest)<.17){dest=null;refresh();break}
  mini()
  }
- if(clock>=2){clock=0;tick();check();standing().forEach(a=>a.mp=Math.min(40,a.mp+3));if(s.rain)s.rain--;refresh()}
+ if(clock>=2){clock=0;tick();check();standing().forEach(a=>a.mp=Math.min(capacity(a),a.mp+3));if(s.rain)s.rain--;refresh()}
  }
  if(dirty){
  build()
  if((selected!==null||s.fight)&&!aim){
- let r=selected===null?p.ap*1.35:selected<0?2.4:[13,15].includes(selected)?(selected===13?6:11):10
+ let r=selected===null?p.ap*stride(p):selected<0?2.4:[13,15].includes(selected)?(selected===13?6:11):reach(p)
  if(r>0)ring(world,selected===null?0x67afae:0xf2bc69,p.x,p.z,r)
  }
  }
@@ -1170,7 +1313,7 @@ function frame(now){
  rain.visible=!s.zone&&(s.rain>0||Math.floor(s.time)%5===2)
  if(rain.visible){for(let j=1;j<1500;j+=3)drops[j]=(drops[j]+10-dt*9)%10;rainGeo.attributes.position.needsUpdate=true}
  drawMagic(now)
- renderer.render(scene,camera);requestAnimationFrame(frame)
+ portrait(dt);renderer.render(scene,camera);requestAnimationFrame(frame)
 }
 start();requestAnimationFrame(frame)
 
