@@ -53,7 +53,17 @@ jobs:
           if(bad||Object.keys(assets).length!==25)throw Error('Asset loading failed '+bad?.reason)
           frame(1)
           if(!actors.get(s.p)?.userData.rig?.idle)throw Error('Missing hero animation')
+          if(!turntable||$('race').options.length!==8||$('role').options.length!==12)throw Error('Missing editor')
+          $('name').value='Лира'
+          for(const [id,value] of [['role',11],['race',7],['tone',2],['origin',2],['past',1],['look',3]]){
+            $(id).value=String(value)
+            $(id).dispatchEvent(new Event('change'))
+          }
+          document.querySelector('.points button').click()
+          frame(8)
+          if(turntable?.userData.rig?.key!=='Rogue')throw Error('Preview failed')
           document.querySelector('#panel button').click()
+          if(s.p.name!=='Лира'||s.p.role!==11||s.p.race!==7||s.p.stats[0]!==1||s.p.tone!==2||s.points!==4)throw Error('Hero setup failed')
           if(modal||!$('hud').textContent.includes('Привал')) throw Error('Start failed')
           for(let id of [3,4,5]){
             talk(s.units[id])
