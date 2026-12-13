@@ -28,7 +28,48 @@ jobs:
         run: |
           test -s index.html
           mkdir -p _site
-          cp index.html _site/
+          npm pack three@0.170.0 --ignore-scripts --silent
+          tar -xzf three-0.170.0.tgz package/build/three.module.js package/LICENSE
+          cp package/build/three.module.js _site/
+          cp package/LICENSE _site/three-LICENSE.txt
+          sed 's|https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js|./three.module.js|' index.html > _site/index.html
+      - name: Check WebGL, party controls and combat in Chromium
+        timeout-minutes: 3
+        run: |
+          python3 -m http.server 8173 --bind 127.0.0.1 --directory _site &
+          server=$!
+          trap 'kill "$server"' EXIT
+          python3 - <<'PY'
+          from pathlib import Path
+          page=Path('_site/index.html').read_text()
+          script="""
+          frame(1)
+          document.querySelector('#panel button').click()
+          if(modal||!$('hud').textContent.includes('Привал')) throw Error('Start failed')
+          for(let id of [3,4,5]){
+            talk(s.units[id])
+            const button=[...document.querySelectorAll('#panel button')].find(b=>b.textContent.includes('Взять в отряд'))
+            button.click()
+          }
+          rally()
+          s.units[10].x=3
+          check()
+          refresh()
+          frame(16)
+          if(!renderer.info.render.calls||document.querySelectorAll('#roster button').length!==4) throw Error('Party render failed')
+          document.querySelector('#hud button:last-child').click()
+          if(s.p.pid!==4)throw Error('Initiative failed')
+          s.zone=1
+          refresh()
+          frame(32)
+          document.body.dataset.smoke='passed'
+          """
+          Path('_site/check.html').write_text(page.replace('start();requestAnimationFrame(frame)','start();'+script))
+          PY
+          sleep 1
+          google-chrome --headless=new --enable-unsafe-swiftshader --use-angle=swiftshader --disable-dev-shm-usage --virtual-time-budget=3000 --dump-dom http://127.0.0.1:8173/check.html > /tmp/scene.html
+          grep -q '<body data-smoke="passed"' /tmp/scene.html || { head -c 3800 /tmp/scene.html; exit 1; }
+          rm _site/check.html
       - uses: actions/upload-pages-artifact@v4
         with:
           path: _site
