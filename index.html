@@ -43,6 +43,12 @@ h1{font-size:clamp(24px,5vw,47px);letter-spacing:4px}small{color:#c3b9a2}p{line-
 .spin{text-align:center}.points{margin:12px 0}.points>div{padding:9px;background:#ffffff06;border-left:1px solid #867451}
 .points button,.spin button{min-width:38px}.editor p{margin:10px 0}.launch button{margin:3px 4px 4px 0}
 @media(max-width:500px){.editor select,.editor input{padding:5px}.editor label{font-size:12px}.points>div{padding:6px}.points b{letter-spacing:0}.identity{grid-template-columns:42% 1fr}.editor p{font-size:14px}}
+#atlas{width:100%;height:auto;cursor:crosshair;border:1px solid #937849}
+#panel:has(#atlas){width:min(920px,96vw);padding:16px}
+.waypoints{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
+.waypoint{border-top:1px solid #887452;padding:10px 0}
+#cam button{padding:5px 6px;margin:2px}
+@media(max-width:700px){#cam button{padding:5px 4px;margin:1px}#region{font-size:11px;letter-spacing:0}}
 </style>
 <canvas id="view"></canvas><div id="order"></div><aside id="stats"></aside><section><b id="region"></b><canvas id="map" width="184" height="76"></canvas><div id="cam"></div></section><div id="feed"></div><nav id="hud"></nav><div id="forecast" hidden><b id="aimTitle"></b><div id="prediction"></div><button id="applyCast">Применить</button><button id="cancelCast">Отмена</button></div><div id="modal"><div id="panel">Загрузка Three.js… Нужны интернет и WebGL 2.</div></div>
 <script>
@@ -138,6 +144,89 @@ const folk=[
 ['Соль',12,3,'Изгнанница','Принеси печать мне, и я продам её за рекой.'],
 ['Лис',16,-5,'Могильщик','Фиолетовый огонь ведёт в склеп. За дверью нет солнца.']]
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z),clamp=(n,a,b)=>Math.max(a,Math.min(n,b))
+const sites=[
+ ['Эйра',0,0,'Дом старосты и площадь Совета'],
+ ['Чёрный бор',-19,0,'Старая тропа к печати'],
+ ['Руины',19,0,'Восточная арка ведёт в склеп'],
+ ['Сосновый дозор',-46,-23,'Дальний лагерь лесничих','Карта лесничего'],
+ ['Белая обитель',0,-27,'Монастырь над северной дорогой','Псалтырь'],
+ ['Зубцы бури',46,-23,'Развалины на пепельном плато','Громовой осколок'],
+ ['Ивовая пристань',-46,26,'Мост и заброшенные склады','Кошель перевозчика'],
+ ['Южный торг',0,28,'Рыночная площадь за рекой','Янтарная пряжка'],
+ ['Красная застава',46,26,'Последний форт на тракте','Печать гарнизона']
+].map(([name,x,z,note,relic],id)=>({name,x,z,note,relic,id}))
+const roads=[
+ [[-46,-23],[-22,-26],[0,-27],[25,-28],[46,-23]],
+ [[-46,-23],[-46,-9],[-46,26],[-23,29],[0,28],[26,27],[46,26],[46,-23]],
+ [[-46,0],[-19,0],[0,0],[19,0],[46,0]],
+ [[0,-27],[-3,-13],[-3,-6],[0,0],[3,6],[3,12],[0,14],[0,28]],
+ [[-46,-23],[-27,-16],[-19,0],[-27,12],[-46,26]],
+ [[46,-23],[32,-14],[19,0],[31,12],[46,26]]
+]
+const river=x=>17+1.6*Math.sin(x*.15)
+const inWater=p=>!s.zone&&Math.abs(p.z-river(p.x))<2.1&&![-46,0,46].some(x=>Math.abs(p.x-x)<1.65)
+function expand(v){
+ if(v.frontier)return v
+ v.frontier=1;v.visited=[0];v.relics=[]
+ for(let a of sites.slice(3))v.loot.push({x:a.x+2,z:a.z+1,zone:0,name:a.relic,site:a.id})
+ for(let [name,x,z,hp,kind] of [
+ ['Болотная гончая',-43,-21,32,'hound'],['Серый вожак',-48,-26,45,'hound'],
+ ['Страж грома',44,-22,54,'guard'],['Глашатай',49,-26,35,'shade'],
+ ['Речной вор',-43,27,32,'guard'],['Часовой',42,24,44,'guard'],
+ ['Алый чтец',49,24,41,'shade'],['Сборщик дани',46,30,55,'guard']])
+ v.units.push({name,x,z,hp,max:hp,kind,zone:0,id:-1,stun:0})
+ for(let x of [42,50])for(let z of [-27,-19,22,30])v.walls.push({x,z,zone:0,hp:28})
+ return v
+}
+function nearest(p){return sites.reduce((a,b)=>dist(p,a)<dist(p,b)?a:b)}
+function discover(){
+ if(s.zone)return false
+ let a=nearest(s.p)
+ if(dist(a,s.p)>4||s.visited.includes(a.id))return false
+ s.visited.push(a.id);xp(10);log('Открыто • '+a.name+'　+10 опыта');return true
+}
+function collect(a){
+ if(!a.site||s.relics.includes(a.site))return
+ s.relics.push(a.site)
+ let rewards=['','','','+2 знания','+2 знания','+3 знания','+35 монет','+25 монет','+3 знания']
+ if(a.site===6||a.site===7)s.gold+=a.site===6?35:25
+ else s.points+=a.site===5||a.site===8?3:2
+ log(a.name+' • '+rewards[a.site])
+ if(s.relics.length===6){s.gold+=60;s.points+=6;xp(90);log('Шесть дорог • +60 монет, +6 знаний, +90 опыта')}
+}
+function travel(a){
+ if(s.zone||s.fight||!s.visited.includes(a.id)||enemies().some(u=>dist(u,a)<9))return false
+ Object.assign(s.p,{x:a.x,z:a.z});rally();s.time=(s.time+1)%24;check();log('Переход • '+a.name);return true
+}
+function trail(from,to){
+ let end=bound(to)
+ function clear(a,b){
+ let dx=b.x-a.x,dz=b.z-a.z
+ return !s.walls.some(w=>{
+ if(!alive(w))return false
+ let k=clamp(((w.x-a.x)*dx+(w.z-a.z)*dz)/(dx*dx+dz*dz||1),0,1)
+ return Math.hypot(w.x-a.x-k*dx,w.z-a.z-k*dz)<1.04
+ })
+ }
+ if(clear(from,end)||blocked(end))return end
+ let nodes=[from,end]
+ for(let w of s.walls.filter(alive))for(let j=0;j<4;j++)nodes.push(bound({x:w.x+1.6*Math.cos(j*Math.PI/2),z:w.z+1.6*Math.sin(j*Math.PI/2)}))
+ let scores=nodes.map(()=>Infinity),prev=[],done=new Set();scores[0]=0
+ for(;;){
+ let i=-1
+ for(let k=0;k<nodes.length;k++)if(!done.has(k)&&scores[k]<(i<0?Infinity:scores[i]))i=k
+ if(i<0)return end
+ if(i===1)break
+ done.add(i)
+ for(let j=1;j<nodes.length;j++){
+ let n=scores[i]+dist(nodes[i],nodes[j])
+ if(!done.has(j)&&n<scores[j]&&clear(nodes[i],nodes[j])){scores[j]=n;prev[j]=i}
+ }
+ }
+ let head=end
+ for(let k=prev[1];k>0;k=prev[k])head={...nodes[k],next:head}
+ return head
+}
 function fresh(role=1,name='Каэль',lab=false){
  let p={x:0,z:0,name,hp:paths[role][0],mp:40,shield:0,ap:6}
  p.max=p.hp
@@ -188,7 +277,7 @@ function surface(t,type,r=2){
  }
  if(!['spark','cold'].includes(type))s.fields.push({x:t.x,z:t.z,type,r,life:6,zone:s.zone})
 }
-function bound(t){return {x:clamp(t.x,s.zone?-8:-25,s.zone?8:25),z:clamp(t.z,-9,9)}}
+function bound(t){return {x:clamp(t.x,s.zone?-8:-60,s.zone?8:60),z:clamp(t.z,s.zone?-9:-36,s.zone?9:36)}}
 function blocked(t){return s.walls.some(a=>alive(a)&&dist(a,t)<1)}
 function move(u,t,len){
  let d=dist(u,t),start={...u}
@@ -206,7 +295,7 @@ const recruits={
 }
 function migrate(v){
  if(!v.reserve){v.reserve=[];Object.assign(v.p,{pid:0,role:v.role,known:v.known,init:18});v.round=0;v.queue=[];v.rep=0;v.fight=false;v.fate=''}
- return v
+ return expand(v)
 }
 const party=()=>[s.p,...s.reserve],standing=()=>party().filter(a=>a.hp>0)
 function recruit(a){
@@ -287,7 +376,7 @@ function enemyTurn(u){
  if(dist(p,u)>range||!sight(u,p)){
  let options=[p]
  for(let i=0;i<12;i++)options.push(bound({x:u.x+3*Math.cos(i*.524),z:u.z+3*Math.sin(i*.524)}))
- let best=options.map(t=>{let v={...u};move(v,t,Math.min(u.kind==='wolf'?4:3,Math.max(.5,dist(t,u)-(t===p?1:0))));return v})
+ let best=options.map(t=>{let v={...u};move(v,t,Math.min(['wolf','hound'].includes(u.kind)?4:3,Math.max(.5,dist(t,u)-(t===p?1:0))));return v})
  .sort((a,b)=>weight(a)-weight(b))[0]
  function weight(v){return dist(v,p)+(sight(v,p)?0:2)+(s.fields.some(f=>local(f)&&['fire','shock','ice'].includes(f.type)&&dist(f,v)<f.r)?6:0)}
  Object.assign(u,{x:best.x,z:best.z})
@@ -401,7 +490,7 @@ function invoke(n,t){
  let key=ids.join(','),hint=fusion[key],zone=s.fields.find(f=>local(f)&&dist(f,origin)<.3)
  if(key==='4,5')friend.shield+=Math.max(0,18-missing)
  else if(key==='7,12')p.shield+=12
- else if(key==='17,18'){for(let [u,before] of debt)u.pending+=u.pending-before}
+ else if(key==='17,18'){for(let [u,before] of debt)if(u.pending)u.pending+=u.pending-before}
  else if(hint){
  let needed=a===6?'fire':b===2?'ice':'shock'
  if(zone?.type!==needed)hint=null
@@ -459,6 +548,7 @@ function commitSpell(n,t){
  return invoke(n,t)
 }
 
+const withinField=u=>s.zone||dist(s.p,u)<=24
 function cast(i,t,linked=false){
  let p=s.p,rank=i<0?0:spells[i][1],cost=rank*3,ap=rank>=4?4:2
  if(!p.hp||i>=0&&!s.p.known.includes(i))return false
@@ -482,7 +572,7 @@ function cast(i,t,linked=false){
  function push(a){move(a,{x:a.x+(a.x-p.x)*5,z:a.z+(a.z-p.z)*5},4)}
  let links=i===9?enemies().filter(a=>a!==u&&dist(u,a)<5).sort((a,b)=>dist(a,u)-dist(b,u)).slice(0,2):[]
  let frozen=i===3&&s.fields.find(f=>local(f)&&f.type==='ice'&&dist(t,f)<f.r)
- fx(p,t,i<0?0xffffff:spells[i][3],rank,i,i===18?enemies():links)
+ fx(p,t,i<0?0xffffff:spells[i][3],rank,i,i===18?enemies().filter(withinField):links)
  switch(i){
  case -1:if(w)w.hp-=10;else damage(u,9+(s.p.role===0?5:0)+s.gear*6);break
  case 0:damage(u,12);surface(t,'fire');break
@@ -506,12 +596,12 @@ function cast(i,t,linked=false){
  case 11:Object.assign(corpse,{hp:20,kind:'ally',name:'Костяной слуга'});break
  case 12:Object.assign(p,bound(t));break
  case 13:enemies().filter(a=>dist(a,p)<6).forEach(a=>{damage(a,14);a.stun=2});break
- case 14:s.rain=12;s.fields=s.fields.filter(a=>!local(a));surface(p,'water',12);break
- case 15:s.walls.filter(local).forEach(a=>a.hp=0);enemies().forEach(a=>{if(dist(a,p)<11){damage(a,18);a.stun=1}});break
+ case 14:s.rain=12;s.fields=s.fields.filter(a=>!local(a)||dist(a,p)>12);surface(p,'water',12);break
+ case 15:s.walls.filter(a=>local(a)&&dist(p,a)<11).forEach(a=>a.hp=0);enemies().forEach(a=>{if(dist(a,p)<11){damage(a,18);a.stun=1}});break
  case 16:for(let k=0;k<5;k++){let a={x:t.x+Math.sin(k*1.257)*3,z:t.z+Math.cos(k*1.257)*3};blast(a,3.3,25);}break
- case 17:enemies().forEach(a=>a.pause=2);break
- case 18:enemies().forEach(a=>{p.hp=Math.min(p.max,p.hp+8);damage(a,a.hp<45?a.hp:40)});break
- case 19:s.fields.filter(local).forEach(a=>a.type=a.type==='water'?'fire':'water');p.hp=p.max;enemies().forEach(push);break
+ case 17:enemies().filter(withinField).forEach(a=>a.pause=2);break
+ case 18:enemies().filter(withinField).forEach(a=>{p.hp=Math.min(p.max,p.hp+8);damage(a,a.hp<45?a.hp:40)});break
+ case 19:s.fields.filter(a=>local(a)&&withinField(a)).forEach(a=>a.type=a.type==='water'?'fire':'water');p.hp=p.max;enemies().filter(withinField).forEach(push);break
  }
  if(!linked)check();return true
 }
@@ -594,7 +684,7 @@ function test(){
  recruit(s.units[3]);s.fate='broken';ok(vow(s.reserve[0])&&!vow(s.reserve[0]),'Клятва')
  ok(!decree(2)&&decree(3)&&!decree(1),'Выбор власти')
  s=fresh();recruit(s.units[4]);s.p.hp=0;check();ok(s.p.pid===4,'Лидер пал')
- s=fresh();s.zone=1;let boss=s.units[15];boss.hp=41;boss.alert=true;enemyTurn(boss);enemyTurn(boss);ok(s.units.length===18,'Отзвуки один раз')
+ s=fresh();s.zone=1;let boss=s.units[15];boss.hp=41;boss.alert=true;enemyTurn(boss);enemyTurn(boss);ok(s.units.filter(u=>u.name==='Отзвук').length===2,'Отзвуки один раз')
  s=fresh(1,'Маг',true);let guard=s.units[10];guard.x=2;guard.z=0;check()
  cast(17,s.p);hit(guard,3);hit(guard,7)
  ok(guard.hp===21&&guard.pending===10,'Долг времени')
@@ -629,6 +719,23 @@ function test(){
  ok(s.p.hp===hp-5&&restCost()===3,'Сопротивление и харизма')
  let loaded=migrate(JSON.parse(JSON.stringify(s)))
  ok(loaded.p.tone===2&&loaded.p.stats[0]===3&&loaded.p.race===3,'Сохранение героя')
+ s=fresh()
+ ok(bound({x:99,z:-99}).x===60&&bound({x:99,z:-99}).z===-36,'Края карты')
+ let oldWorld=fresh();delete oldWorld.frontier;oldWorld.units.length=16;oldWorld.loot.length=3;oldWorld.walls.length=8
+ oldWorld.units[10].hp=0;migrate(oldWorld);migrate(oldWorld)
+ ok(oldWorld.units.length===24&&!oldWorld.units[10].hp&&oldWorld.loot.length===9,'Расширение старого мира один раз')
+ ok(!travel(sites[4]),'Закрытый ориентир')
+ for(let a of sites){
+ let at={x:0,z:0},path=trail(at,a),count=0
+ while(path&&count++<50){move(at,path,200);path=path.next}
+ ok(dist(at,a)<.01,'Дорога до '+a.name)
+ }
+ s.p.z=-27;ok(discover()&&!discover()&&travel(sites[0]),'Открытие и возврат')
+ s.fight=true;ok(!travel(sites[4]),'Не уходить из боя')
+ s=fresh();ok(!inWater({x:0,z:17})&&inWater({x:8,z:river(8)}),'Брод и мост')
+ let cache=s.loot.filter(a=>a.site);cache.forEach(collect);let balance=s.gold;cache.forEach(collect)
+ ok(s.relics.length===6&&balance===s.gold,'Награда без повтора')
+ s=fresh(1,'Маг',true);cast(18,s.p);ok(s.units[16].hp===32,'Местная магия')
  return count
  }finally{s=prev;fx=old}
 }
@@ -728,7 +835,7 @@ function house(x,z){
  mesh(world,'box',0x443832,x+1,3.2,z+.6,.55,2,.56)
 }
 function model(u){
- let g=new T.Group(),enemy=hostile(u),boss=u.kind==='boss',wolf=u.kind==='wolf',hero=u===s.p
+ let g=new T.Group(),enemy=hostile(u),boss=u.kind==='boss',wolf=['wolf','hound'].includes(u.kind),hero=u===s.p
  let c=u.pid!==undefined?[0x395aa4,0x328992,0x784390][u.role]:enemy?0x8c2935:u.kind==='ally'?0x719649:[0x657d84,0x924e39,0x775878][u.id%3]
  world.add(g);actors.set(u,g)
  if(!u.hp&&rigs.has(u)&&u.kind!=='wolf'){
@@ -752,21 +859,109 @@ function model(u){
  if(!hero)mesh(g,'box',enemy?0xff6752:0xb6df88,0,2.15,0,u.hp/u.max,.055,.07,true)
 }
 function gate(){return s.zone?{x:0,z:8}:{x:22,z:-2}}
+function landscape(){
+ const tile=document.createElement('canvas');tile.width=2048;tile.height=1229
+ let c=tile.getContext('2d'),seed=77
+ const random=()=>((seed=seed*16807%2147483647)/2147483647)
+ c.scale(tile.width/120,tile.height/72);c.translate(60,36)
+ c.fillStyle='#748754';c.fillRect(-60,-36,120,72)
+ for(let [x,z,r,color] of [[-40,-8,44,'#224c39'],[43,-22,35,'#736763'],[5,-35,26,'#9baba2'],[45,33,40,'#af7944'],[-35,30,30,'#597b4a']]){
+ let grad=c.createRadialGradient(x,z,2,x,z,r);grad.addColorStop(0,color);grad.addColorStop(.52,color+'cc');grad.addColorStop(1,color+'00');c.fillStyle=grad;c.fillRect(-60,-36,120,72)
+ }
+ c.lineJoin=c.lineCap='round'
+ function line(pts,size,color){
+ c.beginPath();for(let [x,z] of pts)c.lineTo(x,z);c.strokeStyle=color;c.lineWidth=size;c.stroke()
+ }
+ for(let road of roads){line(road,3.3,'#43311d39');line(road,2.65,'#bf9e6d8a');line(road,1.9,'#b19a71')}
+ for(let a of sites){
+ c.fillStyle='#be9b6b85';c.beginPath();c.arc(a.x,a.z,4.7,0,7);c.fill()
+ }
+ for(let i=0;i<51500;i++){
+ c.fillStyle=i%2?'#15211628':'#fbe99924'
+ c.fillRect(random()*120-60,random()*72-36,random()*.35,.05+random()*.12)
+ }
+ let bed=Array.from({length:241},(_,j)=>[j/2-60,river(j/2-60)])
+ line(bed,5.4,'#aaa27a');line(bed,4.7,'#77afa5');line(bed,4.2,'#326a75');line(bed,2.8,'#285970')
+ for(let j=0;j<1250;j++){
+ let x=random()*120-60;c.fillStyle='#baf9ff55';c.fillRect(x,river(x)+random()*4-2,.1+random()*.58,.045)
+ }
+ for(let x of [-46,0,46]){
+ c.fillStyle='#796248';c.fillRect(x-1.6,river(x)-3,3.2,6)
+ }
+ return tile
+}
+const landImage=landscape(),groundTexture=new T.CanvasTexture(landImage)
+groundTexture.colorSpace=T.SRGBColorSpace;groundTexture.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy())
+const ground=new T.Mesh(new T.PlaneGeometry(120,72),new T.MeshStandardMaterial({map:groundTexture,roughness:1}))
+ground.rotation.x=-Math.PI/2;ground.receiveShadow=true
+const scenery=new T.Group()
+let packCount=-1
+function decor(){
+ if(packCount===Object.keys(assets).length)return
+ packCount=Object.keys(assets).length
+ scenery.traverse(o=>{if(o.isInstancedMesh)o.dispose()});scenery.clear()
+ let batch=new T.Group()
+ function put(k,x,z,h,angle=0,width=true){prop(batch,k,x,z,h,angle,width)}
+ function building(k,x,z,w){put('building_'+k,x,z,w)}
+ for(let x of [-46,0,46]){
+ let z=river(x)
+ for(let i=-6;i<=6;i++)mesh(batch,'box',i%2?0x866047:0x9b7856,x,.047,z+i*.47,3.24,.088,.43)
+ for(let j of [-1,1]){
+ mesh(batch,'box',0x60432e,x+j*1.56,.54,z,.14,.12,6)
+ for(let i of [-1,0,1])mesh(batch,'box',0x523b2a,x+j*1.56,.35,z+2.7*i,.22,.85,.22)
+ }
+ }
+ for(let a of sites.slice(3)){
+ let {x,z,id}=a
+ put('torch_lit',x-1.9,z,1.8,0,false)
+ put('barrel_small_stack',x+3.4,z-3,1.45)
+ if(id===3){for(let k of [-1,1])put('tent',x+4*k,z-4,4,k*.55);put('table_long_decorated_A',x-4,z+2,2.6)}
+ if(id===4){building('church_blue',x,z-5,7);building('home_B_blue',x-6,z-2,4.5);building('home_B_blue',x+6,z-2,4.5)}
+ if(id===5){put('wall_arched',x,z-5,6);for(let n of [-1,1])put('wall',x+n*6,z-5,6)}
+ if(id===6){building('tavern_red',x-5,z,6);put('tent',x+5,z+4,4);for(let k=-2;k<=2;k++)put('barrel_small_stack',x+k*1.65,z-4,1.5)}
+ if(id===7){building('market_green',x-5,z,6);building('market_green',x+5,z,5);building('home_A_red',x,z+5,5)}
+ if(id===8){building('blacksmith_red',x,z+6,6);for(let j of [-1,1]){put('wall',x+6*j,z,8,Math.PI/2);put('banner_blue',x+3*j,z-3,2,0,false)}}
+ }
+ let roadDist=(x,z)=>roads.some(path=>path.slice(1).some(([a,b],n)=>{
+ let [u,v]=path[n],dx=a-u,dz=b-v,k=clamp(((x-u)*dx+(z-v)*dz)/(dx*dx+dz*dz),0,1)
+ return Math.hypot(u+dx*k-x,v+dz*k-z)<2.6
+ }))
+ for(let i=0;i<970;i++){
+ let x=rnd()*120-60,z=rnd()*72-36
+ if((Math.abs(x)<26&&Math.abs(z)<9)||sites.some(a=>Math.hypot(x-a.x,z-a.z)<7)||roadDist(x,z)||Math.abs(z-river(x))<3)continue
+ if((x>24&&rnd()<.7)||i%5===0)put('rock_single_A',x,z,.5+rnd()*2.2,i,false)
+ else put(i%3?'tree_single_A':'tree_single_B',x,z,2+rnd()*3.7,i,false)
+ }
+ // Combine repeated static geometry in spatial blocks for frustum culling.
+ batch.updateMatrixWorld(true)
+ const buckets=new Map()
+ batch.traverse(m=>{
+ if(!m.isMesh)return
+ let e=m.matrixWorld.elements,k=m.geometry.uuid+':'+m.material.uuid+':'+Math.floor(e[12]/26)+':'+Math.floor(e[14]/26)
+ if(!buckets.has(k))buckets.set(k,[])
+ buckets.get(k).push(m)
+ })
+ for(let group of buckets.values()){
+ let first=group[0],set=new T.InstancedMesh(first.geometry,first.material,group.length)
+ group.forEach((v,i)=>set.setMatrixAt(i,v.matrixWorld))
+ set.castShadow=true;set.receiveShadow=true;scenery.add(set)
+ }
+}
+
 function build(){
  dirty=false;world.clear();actors.clear();seed=8
  let cave=s.zone
- mesh(world,'box',cave?0x383744:0x506447,0,-.3,0,cave?18:53,.58,20)
+ if(cave)mesh(world,'box',0x383744,0,-.3,0,18,.58,20)
  if(!cave){
- mesh(world,'box',0x96815e,0,.001,0,51,.01,2)
- mesh(world,'box',0x887151,0,.002,0,2,.01,19)
- for(let x of [-6,0,6])for(let z of [-8,8.5])house(x,z)
- for(let i=0;i<115;i++){
+ decor();world.add(ground,scenery)
+  for(let x of [-6,0,6])for(let z of [-8,8.5])house(x,z)
+ for(let i=0;i<70;i++){
  let x=i<70?-9-17*rnd():rnd()*53-26,z=i<70?(rnd()<.5?-1:1)*(4+rnd()*6):(rnd()<.5?-1:1)*(10+rnd()*2),h=2+3*rnd()
  if(prop(world,i%3?'tree_single_A':'tree_single_B',x,z,h,i*2.39))continue
  mesh(world,'tube',0x53392a,x,.72,z,.27,1.5,.27)
  for(let k=0;k<3;k++)mesh(world,'cone',[0x183e36,0x245447,0x326255][k],x,h*(.42+.2*k),z,h*(.6-.11*k),h*.63,h*(.6-.11*k))
  }
- for(let i=0;i<220;i++)mesh(world,'ball',rnd()<.5?0x6a7952:0x384f39,rnd()*51-25.5,0,rnd()*19-9.5,.5,.32,.55)
+ for(let i=0;i<65;i++)mesh(world,'ball',rnd()<.5?0x6a7952:0x384f39,rnd()*51-25.5,0,rnd()*19-9.5,.5,.32,.55)
  }else for(let i=0;i<78;i++)mesh(world,'ball',0x504959,i%2?rnd()*18-9:(i%4?9:-9),.43,i%2?(i%4===1?-10:10):rnd()*19-9,2,2+rnd()*2,2)
  if(!cave){
  prop(world,'building_well_blue',-3.1,-2,2.1,0,true)
@@ -797,8 +992,10 @@ function build(){
  for(let h of [.22,2.64])mesh(world,'box',0x696565,u.x,h,u.z,1.55,.38,1.55)
  }
  for(let u of [...s.loot.filter(local),gate()]){
+ if(dist(u,s.p)>34)continue
  let c=u.name?0x53eeff:0xbf72ff
  ring(world,c,u.x,u.z,.84);if(!u.name||!prop(world,'chest_gold',u.x,u.z,1.32,0,true))mesh(world,'ball',c,u.x,.84,u.z,.51,1.4,.51,true)
+ if(u.site)continue
  let l=new T.PointLight(c,6,5);l.position.set(u.x,1,u.z);world.add(l)
  }
  for(let f of s.fields.filter(local)){
@@ -806,7 +1003,7 @@ function build(){
  mesh(world,'tube',c,f.x,.018,f.z,2*f.r,.024,2*f.r)
  for(let j=0;j<14;j++)mesh(world,'cone',f.type==='fire'?0xff8e22:c,f.x+f.r*(rnd()-.5)*1.3,.12,f.z+f.r*(rnd()-.5)*1.3,.26,f.type==='fire'?rnd()*1.7:.18,.26,true)
  }
- s.units.filter(local).forEach(model);s.reserve.forEach(model);model(s.p)
+ s.units.filter(a=>local(a)&&(dist(s.p,a)<34||a.alert)).forEach(model);s.reserve.forEach(model);model(s.p)
 }
 let audio
 // One dynamic instance buffer for trails, splinters and strands of magic.
@@ -1082,7 +1279,7 @@ function start(){
  if(!eligible.includes(d.skill))d.skill=eligible[0]
  let v=birth(d,name,false),p=v.p,offsetY=$('panel')?.scrollTop||0
  removePreview();displayHero=p
- show('<div class="editor"><small>PROJECT ASCENSION　 /　 0.6</small><h1>Колокол Эйры</h1>'+
+ show('<div class="editor"><small>PROJECT ASCENSION　 /　 0.7</small><h1>Колокол Эйры</h1>'+
  '<div class="launch">'+btn('Начать путь',()=>begin(false),true)+btn('Песочница',()=>begin(true))+btn('Загрузить',()=>persist(false))+'</div><div id="msg"></div>'+
  '<div class="identity"><div><canvas id="portrait" width="300" height="390"></canvas><div class="spin">'+btn('↶',()=>spin-=.6)+btn('↷',()=>spin+=.6)+'</div></div><div>'+
  '<label>Имя<input id="name" maxlength="16" value="'+normalizeName(name)+'"></label>'+
@@ -1218,22 +1415,70 @@ function interact(t){
  }
  let loot=s.loot.find(a=>local(a)&&dist(t,a)<1&&dist(a,p)<2.6)
  if(loot){
- if(loot.name==='Печать')s.seal=1
+ if(loot.site)collect(loot)
+ else if(loot.name==='Печать')s.seal=1
  else if(loot.name==='Гримуар')s.points+=10
  else s.bag.push(loot.name)
- s.loot.splice(s.loot.indexOf(loot),1);log('Получено • '+loot.name);xp(15);refresh();return
+ s.loot.splice(s.loot.indexOf(loot),1);if(!loot.site)log('Получено • '+loot.name);xp(15);refresh();return
  }
  if(dist(gate(),t)<1.1&&dist(p,gate())<2.6&&!s.fight){
  s.zone=1-s.zone;Object.assign(p,gate());rally();dest=null;check();refresh();return
  }
- if(s.fight){walk(t);refresh()}else dest=bound(t)
+ if(s.fight){walk(t);refresh()}else dest=trail(p,t)
+}
+function locationName(){
+ if(s.zone)return 'Склеп'
+ let a=nearest(s.p)
+ return dist(s.p,a)<9?a.name:inWater(s.p)?'Река Ива':s.p.z>12?'Южный тракт':s.p.z< -10?'Северный тракт':s.p.x<0?'Чёрный бор':'Пепельная гряда'
+}
+function chart(el,large=false){
+ let ctx=el.getContext('2d'),w=el.width,h=el.height
+ let x=0,z=0,scale=Math.min(w/120,h/72)
+ if(!large||s.zone){scale=s.zone?Math.min(w,h)/21:Math.min(w/51,h/21);x=s.zone?0:s.p.x;z=s.zone?0:s.p.z}
+ let X=u=>w/2+(u-x)*scale,Z=v=>h/2+(v-z)*scale
+ ctx.fillStyle='#141e23';ctx.fillRect(0,0,w,h)
+ if(!s.zone){ctx.drawImage(landImage,X(-60),Z(-36),120*scale,72*scale);ctx.fillStyle='#0c191f66';ctx.fillRect(0,0,w,h)}
+ else {ctx.fillStyle='#423b46';ctx.fillRect(X(-8),Z(-9),16*scale,18*scale)}
+ function dot(a,c,r){ctx.beginPath();ctx.arc(X(a.x),Z(a.z),r*(large?1.8:1),0,7);ctx.fillStyle=c;ctx.fill();ctx.strokeStyle='#15171a';ctx.stroke()}
+ if(dest){
+ ctx.strokeStyle='#ffe19b';ctx.lineWidth=large?3:1.5;ctx.beginPath();ctx.moveTo(X(s.p.x),Z(s.p.z))
+ for(let a=dest;a;a=a.next)ctx.lineTo(X(a.x),Z(a.z))
+ ctx.stroke();ctx.lineWidth=1
+ }
+ if(!s.zone)for(let a of sites){
+ let known=s.visited.includes(a.id)
+ dot(a,known?'#ffcf74':'#3e4253',large?5:2)
+ if(large){
+ ctx.font='bold 20px Georgia';ctx.textAlign='center';ctx.lineWidth=5;ctx.strokeStyle='#132226';ctx.fillStyle=known?'#ffda88':'#e5e0d1'
+ let y=Z(a.z)+(a.z<0?-30:44)
+ ctx.strokeText(a.name,X(a.x),y);ctx.fillText(a.name,X(a.x),y);ctx.lineWidth=1
+ }
+ }
+ s.walls.filter(alive).forEach(a=>dot(a,'#aca59a',1.45))
+ s.units.filter(alive).forEach(a=>dot(a,hostile(a)?'#ff624a':'#d7bd77',2))
+ s.loot.filter(local).forEach(a=>dot(a,'cyan',2.5));dot(gate(),'#c885ff',3)
+ s.reserve.forEach(a=>dot(a,'#52ddb0',2));dot(s.p,'white',3.3)
 }
 function mini(){
- let ctx=$('map').getContext('2d')
- ctx.fillStyle='#19242a';ctx.fillRect(0,0,184,76)
- function dot(a,c,r){ctx.fillStyle=c;ctx.beginPath();ctx.arc(92+a.x*3.4,38+a.z*3.4,r,0,7);ctx.fill()}
- s.units.filter(alive).forEach(a=>dot(a,hostile(a)?'#ed614a':'#d7bd77',2))
- s.loot.filter(local).forEach(a=>dot(a,'cyan',2));dot(gate(),'#c885ff',3);s.reserve.forEach(a=>dot(a,'#52ddb0',2));dot(s.p,'white',3)
+ $('region').textContent=locationName()
+ chart($('map'))
+}
+function mapClick(e,large){
+ if(s.fight||(!large&&modal))return
+ let el=e.currentTarget,rect=el.getBoundingClientRect(),w=el.width,h=el.height
+ let scale=s.zone?Math.min(w,h)/21:large?Math.min(w/120,h/72):Math.min(w/51,h/21)
+ let t={x:((e.clientX-rect.left)/rect.width-.5)*w/scale+(s.zone||large?0:s.p.x),z:((e.clientY-rect.top)/rect.height-.5)*h/scale+(s.zone||large?0:s.p.z)}
+ selected=null;if(large)close();else refresh()
+ dest=trail(s.p,t);mini()
+}
+function atlas(){
+ let entries=sites.map(a=>{
+ let visited=s.visited.includes(a.id),blocked=enemies().some(u=>dist(u,a)<9)
+ return '<div class="waypoint"><b>'+a.name+'</b> · '+Math.round(dist(s.p,a))+' м<br><small>'+a.note+(a.relic?(s.relics.includes(a.id)?' · ✓ Находка собрана':' · '+a.relic):'')+'</small><br>'+
+ (s.fight?'Во время боя переходы закрыты':btn('Идти',()=>{selected=null;close();dest=trail(s.p,a);mini()})+(visited&&!blocked?btn('Перенестись',()=>{selected=null;travel(a);close()}):visited?' Угроза рядом':' Не открыто'))+'</div>'
+ }).join('')
+ show('<h2>'+(s.zone?'Склеп':'Окрестности Эйры')+'</h2><canvas id="atlas" width="1000" height="600"></canvas><p><small>Белая точка — отряд, красные — враги, голубые — находки, лиловая — переход. '+(s.fight?'В бою доступен только обзор.':'Коснись карты, чтобы идти.')+'</small></p>'+(s.zone?'Вернись к лиловому переходу на юге, чтобы выйти в Эйру.':'<b>Открыто '+s.visited.length+' / 9　·　Шесть дорог '+s.relics.length+' / 6</b><p>Собери шесть реликвий. Награда — 60 монет, 6 знаний и 90 опыта. Переход между открытыми безопасными местами занимает час.</p><div class="waypoints">'+entries+'</div>'))
+ chart($('atlas'),true);$('atlas').onclick=e=>mapClick(e,true)
 }
 function refresh(){
  clearAim()
@@ -1249,9 +1494,9 @@ function refresh(){
  refresh()
  },a===s.p)).join('')+'</div>'
  $('order').innerHTML=s.fight?'Раунд '+s.round+'　'+s.queue.map(resolve).filter(a=>a?.hp).map(a=>a.pid===undefined?'<em>'+a.name+'</em>':'<span>'+a.name+'</span>').join(' › '):''
- $('region').textContent=s.zone?'Склеп':p.x<-9?'Чёрный бор':p.x>9?'Руины':'Эйра'
+ $('region').textContent=locationName()
  mini()
- $('cam').innerHTML=btn('↶',()=>angle-=.5)+btn('↷',()=>angle+=.5)+btn('−',()=>{zoom=Math.min(15,zoom+1);resize()})+btn('+',()=>{zoom=Math.max(4,zoom-1);resize()})
+ $('cam').innerHTML=btn('Карта',atlas)+btn('↶',()=>angle-=.5)+btn('↷',()=>angle+=.5)+btn('−',()=>{zoom=Math.min(15,zoom+1);resize()})+btn('+',()=>{zoom=Math.max(4,zoom-1);resize()})
  let action=(n,i)=>btn(n,()=>{dest=null;selected=selected===i?null:i;refresh()},selected===i)
  $('hud').innerHTML='<div id="keys">'+action('Удар',-1)+btn('✦ Плетение',()=>forge())+(s.p.formulas||[]).map((f,i)=>action('✦ '+f.name,100+i)).join('')+s.p.known.map(i=>action(spells[i][0],i)).join('')+'</div>'+btn('Герой',inventory)+btn('Чары',book)+btn('Журнал',journal)+btn('Сохранить',()=>persist(true))+btn('Меню',start)+(s.fight?btn('Оборона',()=>{defend();selected=null;refresh()})+btn('Конец хода',()=>{end();selected=null;refresh()},true):btn('Привал',camp))
  $('feed').innerHTML=(selected!==null?'<b>'+(titleOf(selected))+' · Укажи цель</b><br>':'')+s.log.slice(0,2).join('<br>')
@@ -1283,17 +1528,22 @@ canvas.onpointerdown=e=>{
  if(armed&&e.pointerType==='mouse'&&aim?.plan.ok&&!aim.plan.lines.some(l=>l.includes('⚠'))&&!aim.plan.marks.some(m=>m.color===0xff9733))confirmAim()
 }
 canvas.oncontextmenu=e=>e.preventDefault()
-$('map').onclick=e=>{if(modal||s.fight)return;selected=null;refresh();let r=e.target.getBoundingClientRect();dest=bound({x:(e.offsetX*184/r.width-92)/3.4,z:(e.offsetY*76/r.height-38)/3.4})}
+$('map').onclick=e=>mapClick(e,false)
 canvas.onwheel=e=>{zoom=clamp(zoom+Math.sign(e.deltaY),4,15);resize()}
-window.onkeydown=e=>{if(e.key==='Escape'&&s.p.hp&&$('hud').innerHTML){selected=null;close()}if(modal)return;if(e.code==='Enter'&&aim){e.preventDefault();confirmAim();return}if(e.code==='Space'&&s.fight){e.preventDefault();end();selected=null;refresh()}if(e.code==='KeyQ')angle-=.2;if(e.code==='KeyE')angle+=.2}
+window.onkeydown=e=>{if(e.key==='Escape'&&s.p.hp&&$('hud').innerHTML){selected=null;close()}if(modal)return;if(e.code==='KeyM'){atlas();return}if(e.code==='Enter'&&aim){e.preventDefault();confirmAim();return}if(e.code==='Space'&&s.fight){e.preventDefault();end();selected=null;refresh()}if(e.code==='KeyQ')angle-=.2;if(e.code==='KeyE')angle+=.2}
 let last=0,clock=0
 function frame(now){
  let dt=Math.min(.06,(now-last)/1000);last=now
  let p=s.p
  if(!modal&&!s.fight&&!aim){
+ if(discover())refresh()
  clock+=dt
  if(dest){
- for(let j=0;j<Math.ceil(dt*30);j++)if(walk(dest,dt*5/Math.ceil(dt*30))<.001||s.fight||dist(p,dest)<.17){dest=null;refresh();break}
+ for(let j=0;j<Math.ceil(dt*30);j++){
+ let moved=walk(dest,dt*(inWater(p)?2.4:5)/Math.ceil(dt*30))
+ if(discover())refresh()
+ if(s.fight||dist(p,dest)<.17||moved<.001){dest=s.fight?null:dest.next||null;refresh();break}
+ }
  mini()
  }
  if(clock>=2){clock=0;tick();check();standing().forEach(a=>a.mp=Math.min(capacity(a),a.mp+3));if(s.rain)s.rain--;refresh()}
@@ -1310,7 +1560,7 @@ function frame(now){
  sun.intensity=day*2.35;sky.intensity=.7+day
  sun.target.position.set(p.x,0,p.z);sun.position.set(p.x-11,19,p.z+6)
  camera.position.set(p.x+19*Math.sin(angle),21,p.z+19*Math.cos(angle));camera.lookAt(p.x,0,p.z)
- rain.visible=!s.zone&&(s.rain>0||Math.floor(s.time)%5===2)
+ rain.position.set(p.x,0,p.z);rain.visible=!s.zone&&(s.rain>0||Math.floor(s.time)%5===2)
  if(rain.visible){for(let j=1;j<1500;j+=3)drops[j]=(drops[j]+10-dt*9)%10;rainGeo.attributes.position.needsUpdate=true}
  drawMagic(now)
  portrait(dt);renderer.render(scene,camera);requestAnimationFrame(frame)
