@@ -127,6 +127,27 @@ jobs:
           frame(70)
           $('applyCast').click()
           if(wolf.hp!==40||s.p.mp!==34||s.p.ap!==3||!$('forecast').hidden)throw Error('Spell confirmation failed')
+          s=fresh()
+          selected=null
+          close()
+          frame(110)
+          buttonWith('#cam button','Карта').click()
+          if(!$('atlas')||document.querySelectorAll('.waypoint').length!==9)throw Error('Missing destinations')
+          document.querySelectorAll('.waypoint')[4].querySelector('button').click()
+          if(!dest||dest.z!==-27)throw Error('North road missing')
+          Object.assign(s.p,{x:0,z:-27})
+          dest=null
+          frame(160)
+          if(!s.visited.includes(4)||!scenery.children.length||$('region').textContent!=='Белая обитель')throw Error('Discovery failed')
+          atlas()
+          buttonWith('.waypoint button','Перенестись').click()
+          if(s.p.z!==0||modal)throw Error('Return failed')
+          for(let a of sites.slice(3)){
+            Object.assign(s.p,{x:a.x,z:a.z})
+            refresh()
+            frame(200+a.id*20)
+            if(!renderer.info.render.calls)throw Error('Empty region '+a.name)
+          }
           document.body.dataset.smoke='passed'
           """
           Path('_site/check.html').write_text(page.replace('start();requestAnimationFrame(frame)','start();'+script))
