@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Project Ascension • Колокол Эйры</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#efe2c5;background:#10171a;font:16px Georgia,serif;overflow:hidden}
+canvas{display:block;touch-action:none}aside,section,nav,#panel{position:fixed;background:linear-gradient(130deg,#142026f7,#0b0e13ed);border:1px solid #8e774d;box-shadow:0 6px 24px #0008,inset 0 0 0 3px #101315;padding:12px}
+aside{top:12px;left:12px;width:210px}section{right:12px;top:12px;text-align:center}nav{bottom:12px;left:50%;transform:translateX(-50%);width:max-content;max-width:96vw;text-align:center}
+button,input,select{background:#202b30;color:#f1dfb8;font:inherit;border:1px solid #756342;margin:3px;padding:8px;cursor:pointer}
+button:hover,.on{background:#65482a;border-color:#ffc978;color:white}
+h1,h2,b{color:#efc785;font-weight:normal;letter-spacing:1px;margin:6px 0}
+h1{font-size:clamp(24px,5vw,47px);letter-spacing:4px}small{color:#c3b9a2}p{line-height:1.45}
+#modal{position:fixed;inset:0;background:#05090c88;display:grid;place-items:center}
+#modal:empty{display:none}#panel{position:relative;width:min(560px,94vw);max-height:88dvh;overflow:auto;padding:26px}
+#feed{position:fixed;bottom:115px;left:15px;pointer-events:none;text-shadow:1px 1px 3px black;background:#1116;padding:6px}
+.bar{margin:5px 0;text-align:center;font:13px Arial;padding:2px;border:1px solid #ffffff25}
+#map{margin:auto;cursor:crosshair}#keys{overflow:auto;white-space:nowrap;max-width:90vw}
+@media(max-width:700px),(max-height:520px){body{font-size:13px}aside,section,nav{padding:5px}aside{width:143px}button{padding:5px;margin:2px}#map{width:112px}#feed{bottom:101px}#panel{padding:16px}}
+</style>
+<canvas id="view"></canvas><aside id="stats"></aside><section><b id="region"></b><canvas id="map" width="184" height="76"></canvas><div id="cam"></div></section><div id="feed"></div><nav id="hud"></nav><div id="modal"><div id="panel">Загрузка Three.js… Нужны интернет и WebGL 2.</div></div>
+<script>
+function loadingError(message){
+ const box=document.getElementById('panel')
+ if(box && box.textContent.startsWith('Загрузка')) box.textContent=message
+}
+window.addEventListener('error',function(e){loadingError('Не удалось запустить игру. Проверь WebGL 2 и подключение к интернету. '+(e.message||''))},true)
+</script>
+<script type="module">
+import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js'
+
+const roles=['Воин','Маг','Некромант'],ranks=['Ученик','Маг','Высший маг','Архимаг','Великий архимаг','Полубог']
+const spells=[
+['Искра',1,'Поджигает цель и землю',0xff682a],
+['Роса',1,'Заливает участок водой',0x32baff],
+['Иней',1,'Замораживает воду и сковывает врага',0xbfffff],
+['Разряд',1,'Поражает всех в воде',0xffff77],
+['Оберег',1,'Даёт барьер на 16 урона',0xffe6aa],
+['Живица',1,'Восстанавливает 18 здоровья',0x51ff96],
+['Смола',1,'Горючая лужа',0xaf7856],
+['Сдвиг',1,'Отталкивает цель',0xedeaff],
+['Огненный шар',2,'Поджигает круг радиусом 3',0xff3411],
+['Грозовая нить',2,'До трёх близких врагов',0x698aff],
+['Кровная дань',1,'Похищает здоровье',0xdc305d],
+['Костяной зов',2,'Поднимает павшего врага на вашу сторону',0xa8f58f],
+['Шаг за грань',3,'Переносит в видимую точку',0xef73ff],
+['Венец зимы',3,'Сковывает врагов вокруг героя',0xbaffff],
+['Ливень',4,'Гасит пламя и заливает арену',0x509cff],
+['Перелом',4,'Ломает колонны и оглушает врагов',0xffb961],
+['Метеоры',5,'Пять горящих кратеров',0xff4720],
+['Безвременье',5,'Останавливает врагов на два хода',0xffec83],
+['Суд душ',6,'Поглощает слабых, ранит сильных',0xffaaff],
+['Обратный мир',6,'Меняет местами воду и пламя, исцеляет и отбрасывает',0x8affcf]]
+const folk=[
+['Ида',-3,1,'Староста','Печать в лесу держит мёртвых под землёй. Верни её мне.'],
+['Орс',3,2,'Смотритель','Ночью звери приходят с запада. Убей двух волков или заплати за ограду.'],
+['Энна',1,-4,'Звонарь','В склепе бьётся второе сердце деревни. Стража можно убить. Или отдать ему печать.'],
+['Таль',-5,-4,'Кузнец','На востоке колонны мешают пройти. Их можно разбить.'],
+['Руна',5,-3,'Травница','Живица помогает даже в бою. Здесь я исцелю тебя бесплатно.'],
+['Вей',-6,5,'Следопыт','Ищи печать под синим светом на западе.'],
+['Нима',6,6,'Писец','Чем чаще колдуешь, тем лучше понимаешь устройство печатей.'],
+['Эр',-12,3,'Угольщик','Смола вспыхнет от одной искры.'],
+['Соль',12,3,'Изгнанница','Принеси печать мне, и я продам её за рекой.'],
+['Лис',16,-5,'Могильщик','Фиолетовый огонь ведёт в склеп. За дверью нет солнца.']]
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z),clamp=(n,a,b)=>Math.max(a,Math.min(n,b))
+function fresh(role=1,name='Каэль',lab=false){
+ let p={x:0,z:0,name,hp:[105,72,84][role],mp:40,shield:0,ap:6}
+ p.max=p.hp
+ let s={role,lab,p,zone:0,time:9,turn:0,fight:false,xp:0,level:1,gold:18,points:2,casts:0,seal:0,q:['','',''],bag:['Дорожный клинок'],gear:0,known:lab?spells.map((_,i)=>i):[[4,5,7],[0,1,2,3],[10,11,5]][role],log:[],units:[],fields:[],walls:[],loot:[]}
+ function add(name,x,z,hp,kind,zone=0,id=-1){s.units.push({name,x,z,hp,max:hp,kind,zone,id,stun:0})}
+ folk.forEach(([n,x,z],i)=>add(n,x,z,28,'npc',0,i))
+ add('Волк',-16,1,21,'wolf');add('Волк',-20,-3,21,'wolf')
+ add('Пепельник',14,0,31,'shade');add('Пепельник',20,2,31,'shade')
+ add('Чтец',-4,-3,32,'shade',1);add('Безгласный',2,-7,96,'boss',1)
+ for(let x of [11,16,21])for(let z of [-3,4])s.walls.push({x,z,zone:0,hp:18})
+ for(let x of [-5,5])s.walls.push({x,z:0,zone:1,hp:18})
+ s.loot=[{x:-21,z:1,zone:0,name:'Печать'},{x:17,z:1,zone:0,name:'Рунный клинок'},{x:-6,z:-6,zone:1,name:'Гримуар'}]
+ return s
+}
+let s=fresh(),fx=()=>{}
+function log(t){s.log.unshift(t);s.log=s.log.slice(0,20)}
+const local=u=>u.zone===s.zone,alive=u=>local(u)&&u.hp>0,hostile=u=>alive(u)&&!['npc','ally'].includes(u.kind),enemies=()=>s.units.filter(hostile)
+function xp(n){
+ s.xp+=n
+ while(s.xp>=40*s.level){s.xp-=40*s.level++;s.points+=2;s.p.max+=7;s.p.hp=s.p.max;log('Новый уровень '+s.level)}
+}
+function quest(i,out){if(s.q[i])return;s.q[i]=out;s.gold+=15;xp(35);log(out+' • +15 монет')}
+function hit(u,n){
+ if(u.hp<=0)return
+ if(u===s.p){let block=Math.min(n,u.shield);u.shield-=block;n=Math.max(0,n-block-(s.role===0?2:0))}
+ else if(u.kind==='npc'){u.kind='guard';s.gold=Math.max(0,s.gold-3)}
+ u.hp=Math.max(0,u.hp-n);log(u.name+' −'+n)
+ if(!u.hp&&u!==s.p&&u.kind!=='ally'){
+ xp(u.kind==='boss'?90:18);s.gold+=4
+ if(u.kind==='boss')quest(2,'Страж пал')
+ if(u.kind==='wolf'&&!s.units.some(a=>a.kind==='wolf'&&a.hp))quest(1,'Волки истреблены')
+ }
+}
+function surface(t,type,r=2){
+ let f=s.fields.find(a=>local(a)&&dist(t,a)<1.9)
+ if(f){
+ let pair=[type,f.type]
+ if(pair.includes('fire')&&pair.includes('water'))type='steam'
+ if(pair.includes('fire')&&pair.includes('oil')){type='fire';r=4}
+ if(type==='cold'&&f.type==='water')type='ice'
+ if(type==='spark'&&f.type==='water')type='shock'
+ if(type==='shock'||type==='ice')r=f.r
+ if(['spark','cold'].includes(type))return
+ s.fields.splice(s.fields.indexOf(f),1)
+ }
+ if(!['spark','cold'].includes(type))s.fields.push({x:t.x,z:t.z,type,r,life:6,zone:s.zone})
+}
+function bound(t){return {x:clamp(t.x,s.zone?-8:-25,s.zone?8:25),z:clamp(t.z,-9,9)}}
+function blocked(t){return s.walls.some(a=>alive(a)&&dist(a,t)<1)}
+function move(u,t,len){
+ let d=dist(u,t),start={...u}
+ for(let k=.15;k<Math.min(len,d)+.15;k+=.15){
+ let f=Math.min(k,d,len)/(d||1),v=bound({x:start.x+(t.x-start.x)*f,z:start.z+(t.z-start.z)*f})
+ if(blocked(v))break
+ Object.assign(u,v)
+ }
+ return dist(start,u)
+}
+function check(){let b=enemies().some(u=>dist(u,s.p)<7.5||u.alert)
+ if(b&&!s.fight){log('Бой начался');s.p.ap=6}
+ s.fight=b
+ if(!b)s.p.ap=6
+}
+function tick(){
+ s.time=(s.time+.1)%24
+ for(let a of s.fields.filter(local)){
+ for(let u of [...s.units.filter(alive),s.p])if(dist(a,u)<a.r){
+ if(['fire','shock'].includes(a.type))hit(u,5)
+ if(['ice','shock'].includes(a.type)&&hostile(u))u.stun=Math.max(1,u.stun)
+ }
+ if(a.type==='fire')for(let b of s.fields)if(local(b)&&b.type==='oil'&&dist(a,b)<a.r+b.r){b.type='fire';b.r=3.5}
+ a.life--
+ }
+ s.fields=s.fields.filter(a=>a.life>0)
+}
+function end(){
+ let p=s.p;s.turn++;tick()
+ for(let u of s.units.filter(u=>alive(u)&&u.kind==='ally')){
+ let a=enemies().sort((a,b)=>dist(a,u)-dist(b,u))[0]
+ if(a){move(u,a,4);if(dist(u,a)<2)hit(a,10)}
+ }
+ for(let u of enemies()){
+ let d=dist(p,u)
+ if(!u.alert&&d>8)continue
+ u.alert=true
+ if(u.stun>0){u.stun--;continue}
+ let range=u.kind==='shade'?5:1.6
+ if(d>range)move(u,p,u.kind==='wolf'?4:3)
+ if(dist(u,p)<=range){fx(u,p,0xff5566,1);hit(p,u.kind==='boss'?15:7)}
+ }
+ p.ap=6;p.mp=Math.min(40,p.mp+8);check()
+}
+function walk(t,step=.16){
+ let p=s.p,n=move(p,t,s.fight?p.ap*1.35:step)
+ if(s.fight)p.ap=Math.max(0,p.ap-Math.ceil(n/1.35-1e-6))
+ check();return n
+}
+function cast(i,t){
+ let p=s.p,rank=i<0?0:spells[i][1],cost=rank*3,ap=rank>=4?4:2
+ if(!p.hp||i>=0&&!s.known.includes(i))return false
+ let self=[4,5,13,14,15,17,18,19].includes(i)
+ if(self)t=p
+ if(i===12&&dist(bound(t),t)>.1)return log('За границей области')
+ if(dist(p,t)>(i<0?2.4:10))return log('Слишком далеко')
+ if(s.fight&&p.ap<ap||p.mp<cost&&!s.lab)return log('Недостаточно ресурсов')
+ let units=s.units.filter(alive),targets=units.filter(a=>dist(a,t)<1.25).sort((a,b)=>dist(a,t)-dist(b,t)),u=targets[0],w=s.walls.find(a=>alive(a)&&dist(a,t)<1)
+ let corpse=s.units.find(a=>local(a)&&!a.hp&&a.id===-1&&dist(a,t)<1.5)
+ if(i===11&&!corpse)return log('Выбери останки врага')
+ if((i===10||i===7||i===9||i<0&&!w)&&!u)return log('Нужна цель')
+ if(i===12&&blocked(t))return log('Путь закрыт')
+ if(s.fight)p.ap-=ap
+ if(!s.lab)p.mp-=cost
+ if(i>=0)s.casts++
+ let bonus=s.level-1,damage=(a,n)=>{if(a){hit(a,n+bonus);if(hostile(a))a.alert=true}}
+ function blast(v,r,n){for(let a of units)if(dist(a,v)<r)damage(a,n);surface(v,'fire',r)}
+ function push(a){move(a,{x:a.x+(a.x-p.x)*5,z:a.z+(a.z-p.z)*5},4)}
+ fx(p,t,i<0?0xffffff:spells[i][3],rank)
+ switch(i){
+ case -1:if(w)w.hp-=10;else damage(u,9+(s.role===0?5:0)+s.gear*6);break
+ case 0:damage(u,12);surface(t,'fire');break
+ case 1:surface(t,'water',3);break
+ case 2:surface(t,'cold');if(u){damage(u,6);u.stun=1}break
+ case 3:surface(t,'spark');damage(u,12);break
+ case 4:p.shield+=16;break
+ case 5:p.hp=Math.min(p.max,p.hp+18);break
+ case 6:surface(t,'oil',3);break
+ case 7:damage(u,6);push(u);break
+ case 8:blast(t,3,20);break
+ case 9:damage(u,17);enemies().filter(a=>a!==u&&dist(u,a)<5).slice(0,2).forEach(a=>damage(a,14));break
+ case 10:p.hp=Math.min(p.max,p.hp+Math.min(11,u.hp));damage(u,11);break
+ case 11:Object.assign(corpse,{hp:20,kind:'ally',name:'Костяной слуга'});break
+ case 12:Object.assign(p,bound(t));break
+ case 13:enemies().filter(a=>dist(a,p)<6).forEach(a=>{damage(a,14);a.stun=2});break
+ case 14:s.rain=12;s.fields=s.fields.filter(a=>!local(a));surface(p,'water',12);break
+ case 15:s.walls.filter(local).forEach(a=>a.hp=0);enemies().forEach(a=>{if(dist(a,p)<11){damage(a,18);a.stun=1}});break
+ case 16:for(let k=0;k<5;k++){let a={x:t.x+Math.sin(k*1.257)*3,z:t.z+Math.cos(k*1.257)*3};blast(a,3.3,25);fx(a,a,0xff6622,3)}break
+ case 17:enemies().forEach(a=>a.stun=2);break
+ case 18:enemies().forEach(a=>{p.hp=Math.min(p.max,p.hp+8);damage(a,a.hp<45?a.hp:40)});break
+ case 19:s.fields.filter(local).forEach(a=>a.type=a.type==='water'?'fire':'water');p.hp=p.max;enemies().forEach(push);break
+ }
+ check();return true
+}
+function learn(i){let r=spells[i][1];if(s.known.includes(i)||s.points<r||s.casts<(r-1)*3)return false;s.known.push(i);s.points-=r;return true}
+function offer(id){
+ if(id===1&&!s.q[1]&&s.gold>=12){s.gold-=12;quest(1,'Ограда оплачена')}
+ if(s.seal===1&&[0,8,10].includes(id)){
+ s.seal=2;quest(0,id===0?'Печать возвращена':id===8?'Печать продана':'Печать отдана Стражу')
+ if(id===8)s.gold+=30
+ if(id===10){s.units.find(a=>a.kind==='boss').kind='ally';quest(2,'Страж принял клятву');check()}
+ }
+ if(id===4){s.p.hp=s.p.max;s.p.mp=40}
+}
+
+
+function test(){
+ let prev=s,old=fx,count=0
+ fx=()=>{}
+ function ok(v,label){if(!v)throw Error(label);count++}
+ try{
+ for(let i=0;i<20;i++){
+ s=fresh(1,'Тест',true)
+ let u=s.units[10];u.x=1;u.z=0
+ s.units[11].hp=999;s.units[11].alert=true;s.units[11].x=-3;if(i===11)u.hp=0
+ check();ok(cast(i,u)===true,'Чары '+i)
+ ok(s.p.ap===(spells[i][1]>=4?2:4),'ОД '+i)
+ end();ok(Number.isFinite(s.p.hp),'Жизнь '+i)
+ }
+ for(let id of [0,8,10]){
+ s=fresh();s.seal=1;offer(id);let saved=JSON.stringify(s);offer(id===0?8:0);ok(saved===JSON.stringify(s),'Повтор печати');ok(s.seal===2,'Печать')
+ }
+ s=fresh(0);s.p.shield=5;hit(s.p,14);ok(s.p.hp===98,'Защита')
+ for(let [a,b,c] of [['water','fire','steam'],['water','spark','shock'],['water','cold','ice'],['oil','fire','fire']]){
+ s.fields=[];surface(s.p,a);surface(s.p,b);ok(s.fields[0].type===c,'Стихии')
+ }
+ s=fresh();let u=s.units[10];u.x=1;u.z=0;check();cast(0,u);ok(u.hp===9,'Урон');end();ok(u.hp===4,'Огонь')
+ s.p.ap=0;let mp=s.p.mp;cast(0,u);ok(u.hp===4&&s.p.mp===mp,'Лимит ОД')
+ let copy=JSON.stringify(s);s=JSON.parse(copy);ok(copy===JSON.stringify(s),'Снимок')
+ s=fresh();offer(1);ok(!!s.q[1],'Забор')
+ s=fresh();s.units.slice(10,12).forEach(a=>hit(a,100));ok(!!s.q[1],'Стая')
+ s=fresh();hit(s.units[15],100);ok(!!s.q[2],'Страж')
+ s=fresh();ok(!learn(8),'Практика');s.casts=3;ok(learn(8)&&!learn(8),'Знания')
+ return count
+ }finally{s=prev;fx=old}
+}
+console.info('Проверок пройдено',test())
+
+
+const $=id=>document.getElementById(id),canvas=$('view'),scene=new T.Scene(),camera=new T.OrthographicCamera(-12,12,8,-8,.1,110)
+const renderer=new T.WebGLRenderer({canvas,antialias:true})
+renderer.shadowMap.enabled=true
+renderer.shadowMap.type=T.PCFSoftShadowMap
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.6))
+const sun=new T.DirectionalLight(0xffdfac,2),sky=new T.HemisphereLight(0xc3ebff,0x453747,1.4)
+sun.castShadow=true;sun.shadow.mapSize.set(1024,1024)
+Object.assign(sun.shadow.camera,{left:-25,right:25,top:25,bottom:-25,far:90});sun.shadow.camera.updateProjectionMatrix()
+scene.add(sun,sky,sun.target)
+scene.background=new T.Color(0x39464d);scene.fog=new T.Fog(0x39464d,32,55)
+let world=new T.Group(),actors=new Map(),pulses=[],angle=.65,zoom=8,dest=null,selected=null,modal=true,dirty=true,seed=8
+scene.add(world)
+const geo={box:new T.BoxGeometry(),cone:new T.ConeGeometry(.5,1,7),ball:new T.IcosahedronGeometry(.5,0),tube:new T.CylinderGeometry(.5,.52,1,9),ring:new T.TorusGeometry(.5,.018,5,40)}
+const mats=new Map()
+function mesh(parent,k,c,x,y,z,w,h=w,d=w,lit=false){
+ let key=c+'-'+lit
+ if(!mats.has(key))mats.set(key,lit?new T.MeshBasicMaterial({color:c}):new T.MeshStandardMaterial({color:c,flatShading:true}))
+ let a=new T.Mesh(geo[k],mats.get(key));a.position.set(x,y,z);a.scale.set(w,h,d);a.castShadow=!lit;a.receiveShadow=true;parent.add(a);return a
+}
+function ring(g,c,x,z,r){let a=mesh(g,'ring',c,x,.06,z,r*2,r*2,.6,true);a.rotation.x=-Math.PI/2;return a}
+function rnd(){seed=seed*16807%2147483647;return seed/2147483647}
+function house(x,z){
+ mesh(world,'box',0x917456,x,1.2,z,4,2.4,3)
+ for(let j of [-1,1]){
+ mesh(world,'box',0x633535,x+j*1.12,3.05,z,2.85,.25,3.8).rotation.z=-j*.59
+ for(let k of [-1,1]){
+ mesh(world,'box',0x42322b,x+j*1.95,1.25,z+k*1.5,.18,2.5,.18)
+ mesh(world,'box',0xffb546,x+j*1.18,1.4,z+k*1.51,.55,.72,.05,true)
+ }}
+ mesh(world,'box',0x443832,x+1,3.2,z+.6,.55,2,.56)
+}
+function model(u){
+ let g=new T.Group(),enemy=hostile(u),boss=u.kind==='boss',wolf=u.kind==='wolf',hero=u===s.p
+ let c=hero?0x328992:enemy?0x8c2935:u.kind==='ally'?0x719649:[0x657d84,0x924e39,0x775878][u.id%3]
+ world.add(g);actors.set(u,g)
+ if(!u.hp){mesh(g,'ball',0xb7ac94,0,.13,0,.58,.35,.42);return}
+ if(wolf){mesh(g,'ball',0x584c45,0,.45,0,.7,.8,1.4);mesh(g,'ball',0x92867c,0,.72,.55,.64);for(let j of [-1,1])mesh(g,'cone',0x342c28,j*.2,1,.48,.21,.33,.2)}
+ else{
+ for(let j of [-1,1])mesh(g,'tube',0x302a2b,j*.13,.28,0,.2,.56,.21)
+ mesh(g,'cone',c,0,.83,0,.88,1.18,.74)
+ mesh(g,'ball',0x453844,0,1.12,0,.85,.51,.51)
+ mesh(g,'ball',enemy?0x9993a4:0xd9a475,0,1.43,0,.49,.59,.5)
+ mesh(g,'cone',c,0,1.73,-.03,.62,.48,.61)
+ mesh(g,'tube',0x69402c,.43,.91,0,.07,1.8,.07)
+ mesh(g,'ball',hero?0x74ffff:0xffc15c,.43,1.87,0,.19,.32,.19,true)
+ if(boss)g.scale.setScalar(1.7)
+ }
+ ring(g,hero?0x7affff:enemy?0xff6549:0xe9bc6d,0,0,.59)
+ if(!hero)mesh(g,'box',enemy?0xff6752:0xb6df88,0,2.15,0,u.hp/u.max,.055,.07,true)
+}
+function gate(){return s.zone?{x:0,z:8}:{x:22,z:-2}}
+function build(){
+ dirty=false;world.clear();actors.clear();seed=8
+ let cave=s.zone
+ mesh(world,'box',cave?0x383744:0x506447,0,-.3,0,cave?18:53,.58,20)
+ if(!cave){
+ mesh(world,'box',0x96815e,0,.001,0,51,.01,2)
+ mesh(world,'box',0x887151,0,.002,0,2,.01,19)
+ for(let x of [-6,0,6])for(let z of [-8,8.5])house(x,z)
+ for(let i=0;i<115;i++){
+ let x=i<70?-9-17*rnd():rnd()*53-26,z=i<70?(rnd()<.5?-1:1)*(4+rnd()*6):(rnd()<.5?-1:1)*(10+rnd()*2),h=2+3*rnd()
+ mesh(world,'tube',0x53392a,x,.72,z,.27,1.5,.27)
+ for(let k=0;k<3;k++)mesh(world,'cone',[0x183e36,0x245447,0x326255][k],x,h*(.42+.2*k),z,h*(.6-.11*k),h*.63,h*(.6-.11*k))
+ }
+ for(let i=0;i<220;i++)mesh(world,'ball',rnd()<.5?0x6a7952:0x384f39,rnd()*51-25.5,0,rnd()*19-9.5,.5,.32,.55)
+ }else for(let i=0;i<78;i++)mesh(world,'ball',0x504959,i%2?rnd()*18-9:(i%4?9:-9),.43,i%2?(i%4===1?-10:10):rnd()*19-9,2,2+rnd()*2,2)
+ for(let u of s.walls.filter(alive)){
+ mesh(world,'tube',0x888076,u.x,1.3,u.z,1.25,2.6,1.25)
+ for(let h of [.22,2.64])mesh(world,'box',0x696565,u.x,h,u.z,1.55,.38,1.55)
+ }
+ for(let u of [...s.loot.filter(local),gate()]){
+ let c=u.name?0x53eeff:0xbf72ff
+ ring(world,c,u.x,u.z,.84);mesh(world,'ball',c,u.x,.84,u.z,.51,1.4,.51,true)
+ let l=new T.PointLight(c,6,5);l.position.set(u.x,1,u.z);world.add(l)
+ }
+ for(let f of s.fields.filter(local)){
+ let c={ice:0xaadfff,water:0x35668e,steam:0xaaaaba,shock:0xa6a7f4,oil:0x29232a,fire:0xb6451a}[f.type]
+ mesh(world,'tube',c,f.x,.018,f.z,2*f.r,.024,2*f.r)
+ for(let j=0;j<14;j++)mesh(world,'cone',f.type==='fire'?0xff8e22:c,f.x+f.r*(rnd()-.5)*1.3,.12,f.z+f.r*(rnd()-.5)*1.3,.26,f.type==='fire'?rnd()*1.7:.18,.26,true)
+ }
+ s.units.filter(local).forEach(model);model(s.p)
+}
+let audio
+fx=(a,b,c,r)=>{
+ let g=new T.Group();scene.add(g);g.position.set(b.x,.12,b.z)
+ ring(g,c,0,0,1)
+ let lamp=new T.PointLight(c,9+r*6,7);lamp.position.y=1.6;g.add(lamp)
+ for(let j=0;j<16;j++)mesh(g,'ball',c,Math.sin(j*2.4),Math.random()*1.4,Math.cos(j*2.4),.09,.28,.09,true)
+ pulses.push({g,t:performance.now(),r})
+ if(audio){let o=audio.createOscillator(),v=audio.createGain();o.connect(v);v.connect(audio.destination);o.frequency.value=140+c%340;o.frequency.exponentialRampToValueAtTime(70+r*30,audio.currentTime+.32);v.gain.value=.05;v.gain.exponentialRampToValueAtTime(.001,audio.currentTime+.36);o.start();o.stop(audio.currentTime+.4)}
+}
+const drops=new Float32Array(1500),rainGeo=new T.BufferGeometry()
+for(let i=0;i<1500;i++)drops[i]=Math.random()*(i%3===0?54:i%3===1?10:20)-(i%3===0?27:i%3===1?0:10)
+rainGeo.setAttribute('position',new T.BufferAttribute(drops,3))
+const rain=new T.Points(rainGeo,new T.PointsMaterial({color:0xb5c9e8,size:.055}));scene.add(rain)
+function resize(){
+ let ar=innerWidth/innerHeight,w=Math.max(zoom*ar,6)
+ Object.assign(camera,{left:-w,right:w,top:w/ar,bottom:-w/ar});camera.updateProjectionMatrix()
+ renderer.setSize(innerWidth,innerHeight)
+}
+window.onresize=resize;resize()
+
+
+let handlers={},index=0
+function btn(label,fn,on=false){
+ let id='b'+index++;handlers[id]=fn
+ return '<button class="'+(on?'on':'')+'" data-key="'+id+'">'+label+'</button>'
+}
+document.addEventListener('click',e=>{
+ let f=handlers[e.target.dataset.key]
+ if(f){if(!audio&&window.AudioContext)audio=new AudioContext();f()}
+})
+function close(){modal=false;$('modal').innerHTML='';refresh()}
+function show(content,exit=true){
+ modal=true;dest=null
+ $('modal').innerHTML='<div id="panel">'+(exit?btn('Закрыть ×',close):'')+content+'</div>'
+}
+function start(){
+ function begin(lab){s=fresh(+$('role').value,$('name').value.replace(/[^а-яёa-z0-9 -]/gi,'').trim()||'Каэль',lab);selected=null;close()}
+ show('<small>PROJECT ASCENSION　 /　 0.1</small><h1>Колокол Эйры</h1><p>Колокол звенит под землёй. Деревня слышит в нём голоса тех, кого ещё вчера хоронили. До следующего удара успей решить, кому достанется печать.</p><input id="name" maxlength="16" value="Каэль"><select id="role">'+roles.map((n,i)=>'<option value="'+i+'" '+(i===1?'selected':'')+'>'+n+'</option>').join('')+'</select><p>'+btn('Начать путь',()=>begin(false))+btn('Песочница',()=>begin(true))+btn('Загрузить',()=>persist(false))+'</p><small>Нажми на землю для движения. Подойди к жителю и нажми на него. Для удара или магии сначала выбери действие, затем цель. Золотые кольца отмечают жителей, синие — находки, лиловые — переходы.</small><p id="msg"></p>',!!$('hud').innerHTML&&s.p.hp>0)
+}
+function persist(write){
+ const fail=()=>{if($('msg'))$('msg').textContent='Нет доступного сохранения или хранилище закрыто';else{log('Ошибка хранилища');refresh()}}
+ try{
+ let db=indexedDB.open('eyra-01',1)
+ db.onupgradeneeded=()=>db.result.createObjectStore('game')
+ db.onerror=fail
+ db.onsuccess=()=>{
+ let tx=db.result.transaction('game',write?'readwrite':'readonly'),store=tx.objectStore('game')
+ let req=write?store.put(s,1):store.get(1)
+ tx.onabort=fail
+ tx.oncomplete=()=>{db.result.close();if(write){log('Мир сохранён');if(!modal)refresh()}else if(req.result){s=req.result;selected=null;close()}else fail()}
+ }
+ }catch{fail()}
+}
+function book(){
+ show('<h2>Книга чар</h2><p>Очки знаний · '+s.points+'　 Применений · '+s.casts+'</p>'+spells.map(([n,r,d],i)=>'<p>'+btn(n,()=>{if(s.known.includes(i)){selected=i;close()}else if(learn(i)){refresh();book()}else{show('<h2>'+n+'</h2>Нужно '+r+' очк. знаний и '+(r-1)*3+' применений любых чар. '+btn('К книге',book))}},s.known.includes(i))+' '+ranks[r-1]+' • '+(s.known.includes(i)?r*3+' маны':'изучить за '+r)+'<br><small>'+d+'</small></p>').join(''))
+}
+function journal(){
+ show('<h2>Эйра • Журнал</h2>'+['Печать в соснах','Серая стая','Второй звон'].map((n,i)=>'<p><b>'+n+'</b><br>'+(s.q[i]||['Найди синий кристалл на западе. Ида и Соль ждут его. Печать также может унять Стража.','Убей двух лесных волков или заплати Орсу 12 монет.','На востоке за колоннами войди в склеп. Победи Безгласного или приблизься с печатью и нажми на него.'][i])+'</p>').join('')+'<hr><p>В бою за ход доступно 6 ОД. Движение на 1,35 м стоит 1 ОД, удар и чары — 2 ОД, чары IV–VI рангов — 4 ОД. Ход врага возвращает 8 маны. Вне боя мана восстанавливается постепенно.</p><small>'+s.log.join('<br>')+'</small>')
+}
+function inventory(){
+ show('<h2>'+s.p.name+' · '+roles[s.role]+'</h2><p>Уровень '+s.level+'　 Опыт '+s.xp+' / '+40*s.level+'</p><p>Монет '+s.gold+'　 Барьер '+s.p.shield+'</p>'+s.bag.map((n,i)=>btn(n+'　+'+6*i,()=>{s.gear=i;refresh();inventory()},i===s.gear)).join('')+(s.seal===1?'<p>Печать Эйры</p>':'')+'<p>Золотая рамка отмечает выбранный клинок. Бонус действует в ближнем бою.</p>')
+}
+function talk(u){
+ let i=u.id,b=''
+ if(i===4)b='Исцелиться'
+ if(i===1&&!s.q[1])b=s.gold>=12?'Оплатить ограду':'Нужно 12 монет'
+ if([0,8].includes(i)&&s.seal===1)b=i===8?'Продать печать':'Вернуть печать'
+ show('<h2>'+u.name+' · '+folk[i][3]+'</h2><p>'+([0,8].includes(i)&&s.q[0]?s.q[0]:i===1&&s.q[1]?s.q[1]:folk[i][4])+'</p>'+(b&&b!=='Нужно 12 монет'?btn(b,()=>{offer(i);close()}):b))
+}
+function interact(t){
+ let p=s.p
+ if(selected!==null){if(cast(selected,t))selected=null;dest=null;refresh();return}
+ let u=s.units.filter(alive).sort((a,b)=>dist(t,a)-dist(t,b))[0]
+ if(u&&dist(u,t)<.86&&dist(u,p)<3){
+ if(u.kind==='boss'&&s.seal===1){show('<h2>Безгласный</h2><p>Печать вместо крови. Пусть спящие останутся спать.</p>'+btn('Отдать печать',()=>{offer(10);close()}));return}
+ if(u.kind==='npc'&&!s.fight){talk(u);return}
+ if(hostile(u)){cast(-1,u);refresh();return}
+ }
+ let loot=s.loot.find(a=>local(a)&&dist(t,a)<1&&dist(a,p)<2.6)
+ if(loot){
+ if(loot.name==='Печать')s.seal=1
+ else if(loot.name==='Гримуар')s.points+=10
+ else s.bag.push(loot.name)
+ s.loot.splice(s.loot.indexOf(loot),1);log('Получено • '+loot.name);xp(15);refresh();return
+ }
+ if(dist(gate(),t)<1.1&&dist(p,gate())<2.6&&!s.fight){
+ s.zone=1-s.zone;Object.assign(p,gate());dest=null;check();refresh();return
+ }
+ if(s.fight){walk(t);refresh()}else dest=bound(t)
+}
+function mini(){
+ let ctx=$('map').getContext('2d')
+ ctx.fillStyle='#19242a';ctx.fillRect(0,0,184,76)
+ function dot(a,c,r){ctx.fillStyle=c;ctx.beginPath();ctx.arc(92+a.x*3.4,38+a.z*3.4,r,0,7);ctx.fill()}
+ s.units.filter(alive).forEach(a=>dot(a,hostile(a)?'#ed614a':'#d7bd77',2))
+ s.loot.filter(local).forEach(a=>dot(a,'cyan',2));dot(gate(),'#c885ff',3);dot(s.p,'white',3)
+}
+function refresh(){
+ dirty=true;handlers={};index=0
+ let p=s.p
+ function bar(n,max,c){return '<div class="bar" style="background:linear-gradient(to right,'+c+' '+100*n/max+'%,#17181b 0)">'+n+' / '+max+'</div>'}
+ $('stats').innerHTML='<b>'+p.name+'　·　'+s.level+'</b>'+bar(p.hp,p.max,'#932e36')+bar(p.mp,40,'#22578b')+'<small>'+(s.lab?'Песочница':roles[s.role])+'　'+(s.fight?'ОД '+p.ap:'Щит '+p.shield)+'</small>'
+ $('region').textContent=s.zone?'Склеп':p.x<-9?'Чёрный бор':p.x>9?'Руины':'Эйра'
+ mini()
+ $('cam').innerHTML=btn('↶',()=>angle-=.5)+btn('↷',()=>angle+=.5)+btn('−',()=>{zoom=Math.min(15,zoom+1);resize()})+btn('+',()=>{zoom=Math.max(4,zoom-1);resize()})
+ let action=(n,i)=>btn(n,()=>{dest=null;selected=selected===i?null:i;refresh()},selected===i)
+ $('hud').innerHTML='<div id="keys">'+action('Удар',-1)+s.known.map(i=>action(spells[i][0],i)).join('')+'</div>'+btn('Герой',inventory)+btn('Чары',book)+btn('Журнал',journal)+btn('Сохранить',()=>persist(true))+btn('Меню',start)+(s.fight?btn('Конец хода',()=>{end();refresh()},true):'')
+ $('feed').innerHTML=(selected!==null?'<b>Укажи цель</b><br>':'')+s.log.slice(0,2).join('<br>')
+ if(!p.hp)show('<h1>Звон стих</h1>'+btn('Загрузить',()=>persist(false))+btn('Новый путь',start)+'<p id="msg"></p>',false)
+}
+const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0)
+canvas.onpointerdown=e=>{
+ if(modal)return
+ ray.setFromCamera(new T.Vector2(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2),camera)
+ let t=ray.ray.intersectPlane(plane,new T.Vector3())
+ let hits=ray.intersectObjects([...actors.values()].filter(g=>g!==actors.get(s.p)),true)
+ if(hits.length){let g=hits[0].object.parent;t=[...actors].find(a=>a[1]===g)?.[0]||t}
+ if(t)interact(t)
+}
+$('map').onclick=e=>{if(modal||s.fight)return;selected=null;let r=e.target.getBoundingClientRect();dest=bound({x:(e.offsetX*184/r.width-92)/3.4,z:(e.offsetY*76/r.height-38)/3.4})}
+canvas.onwheel=e=>{zoom=clamp(zoom+Math.sign(e.deltaY),4,15);resize()}
+window.onkeydown=e=>{if(e.key==='Escape'&&s.p.hp&&$('hud').innerHTML){selected=null;close()}if(modal)return;if(e.code==='Space'&&s.fight){e.preventDefault();end();refresh()}if(e.code==='KeyQ')angle-=.2;if(e.code==='KeyE')angle+=.2}
+let last=0,clock=0
+function frame(now){
+ let dt=Math.min(.06,(now-last)/1000);last=now
+ let p=s.p
+ if(!modal&&!s.fight){
+ clock+=dt
+ if(dest){
+ for(let j=0;j<Math.ceil(dt*30);j++)if(walk(dest,dt*5/Math.ceil(dt*30))<.001||s.fight||dist(p,dest)<.17){dest=null;refresh();break}
+ mini()
+ }
+ if(clock>=2){clock=0;tick();check();p.mp=Math.min(40,p.mp+3);if(s.rain)s.rain--;refresh()}
+ }
+ if(dirty)build()
+ for(let [a,g] of actors){g.position.set(a.x,a.hp ? .035*Math.sin(now*.004+a.x):0,a.z);if(a===p&&dest)g.rotation.y=Math.atan2(dest.x-p.x,dest.z-p.z)}
+ let day=s.zone ? .05:Math.max(.09,Math.sin((s.time-6)*Math.PI/12))
+ sun.intensity=day*2.35;sky.intensity=.7+day
+ sun.target.position.set(p.x,0,p.z);sun.position.set(p.x-11,19,p.z+6)
+ camera.position.set(p.x+19*Math.sin(angle),21,p.z+19*Math.cos(angle));camera.lookAt(p.x,0,p.z)
+ rain.visible=!s.zone&&(s.rain>0||Math.floor(s.time)%5===2)
+ if(rain.visible){for(let j=1;j<1500;j+=3)drops[j]=(drops[j]+10-dt*9)%10;rainGeo.attributes.position.needsUpdate=true}
+ pulses=pulses.filter(({g,t,r})=>{let k=(now-t)/750;if(k>=1){scene.remove(g);return false}g.scale.setScalar(.3+k*(1+r*.7));g.rotation.y=k*3;g.position.y=.12-k*k;return true})
+ renderer.render(scene,camera);requestAnimationFrame(frame)
+}
+start();requestAnimationFrame(frame)
+
+</script></html>
