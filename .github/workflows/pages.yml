@@ -47,7 +47,12 @@ jobs:
           window.addEventListener('error',event=>{document.body.dataset.problem=event.error?.stack||event.message})
           </script><script>""",1)
           script="""
+          window.requestAnimationFrame=()=>0
+          const report=await ready
+          const bad=report.find(r=>r.status==='rejected')
+          if(bad||Object.keys(assets).length!==25)throw Error('Asset loading failed '+bad?.reason)
           frame(1)
+          if(!actors.get(s.p)?.userData.rig?.idle)throw Error('Missing hero animation')
           document.querySelector('#panel button').click()
           if(modal||!$('hud').textContent.includes('Привал')) throw Error('Start failed')
           for(let id of [3,4,5]){
@@ -68,12 +73,13 @@ jobs:
           s.zone=1
           refresh()
           frame(32)
+          if(!actors.get(s.units[15])?.userData.rig)throw Error('Boss mesh missing')
           document.body.dataset.smoke='passed'
           """
           Path('_site/check.html').write_text(page.replace('start();requestAnimationFrame(frame)','start();'+script))
           PY
           sleep 1
-          google-chrome --headless=new --enable-unsafe-swiftshader --use-angle=swiftshader --disable-dev-shm-usage --virtual-time-budget=3000 --dump-dom http://127.0.0.1:8173/check.html > /tmp/scene.html
+          google-chrome --headless=new --enable-unsafe-swiftshader --use-angle=swiftshader --disable-dev-shm-usage --virtual-time-budget=30000 --dump-dom http://127.0.0.1:8173/check.html > /tmp/scene.html
           grep -q '<body data-smoke="passed"' /tmp/scene.html || { grep -A6 "<body" /tmp/scene.html | cut -c1-400; exit 1; }
           rm _site/check.html
       - uses: actions/upload-pages-artifact@v4
