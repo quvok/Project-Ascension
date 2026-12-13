@@ -33,7 +33,10 @@ function loadingError(message){
 }
 window.addEventListener('error',function(e){loadingError('Не удалось запустить игру. Проверь WebGL 2 и подключение к интернету. '+(e.message||''))},true)
 </script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <script type="module">
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {clone as cloneRig} from 'three/addons/utils/SkeletonUtils.js'
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js'
 
 const roles=['Воин','Маг','Некромант'],ranks=['Ученик','Маг','Высший маг','Архимаг','Великий архимаг','Полубог']
@@ -426,7 +429,58 @@ function mesh(parent,k,c,x,y,z,w,h=w,d=w,lit=false){
 }
 function ring(g,c,x,z,r){let a=mesh(g,'ring',c,x,.06,z,r*2,r*2,.6,true);a.rotation.x=-Math.PI/2;return a}
 function rnd(){seed=seed*16807%2147483647;return seed/2147483647}
+const assets={},loader=new GLTFLoader(),rigs=new WeakMap()
+const modelKeys=["Barbarian","Knight","Mage","Rogue","Rogue_Hooded","pillar_decorated","wall_arched","torch_lit","chest_gold","barrel_small_stack","floor_tile_large","wall","banner_blue","table_long_decorated_A","building_blacksmith_red","building_home_A_red","building_home_B_blue","building_tavern_red","building_church_blue","building_market_green","building_well_blue","tree_single_A","tree_single_B","rock_single_A","tent"]
+const ready=Promise.allSettled(modelKeys.map(async key=>{
+ let file=await loader.loadAsync('./models/'+key+'.glb')
+ let root=file.scene
+ root.traverse(m=>{if(m.isMesh){m.castShadow=true;m.receiveShadow=true;m.frustumCulled=!m.isSkinnedMesh}})
+ root.updateMatrixWorld(true)
+ let box=new T.Box3().setFromObject(root),size=box.getSize(new T.Vector3()),center=box.getCenter(new T.Vector3())
+ if(!isFinite(size.y)||size.y<=0)throw Error('Empty model '+key)
+ assets[key]={root,size,center,base:box.min.y,clips:file.animations}
+ dirty=true
+}))
+function prop(parent,key,x,z,h,angle=0,width=false){
+ let a=assets[key];if(!a)return false
+ let obj=a.root.clone(),scale=h/(width?Math.max(a.size.x,a.size.z):a.size.y)
+ let anchor=new T.Group()
+ obj.scale.multiplyScalar(scale)
+ obj.position.multiplyScalar(scale).sub(new T.Vector3(a.center.x,a.base,a.center.z).multiplyScalar(scale))
+ anchor.add(obj);anchor.rotation.y=angle;anchor.position.set(x,0,z);parent.add(anchor)
+ return true
+}
+function costume(g,u,key,height){
+ let a=assets[key]
+ if(!a)return false
+ let rig=rigs.get(u)
+ if(!rig||rig.key!==key){
+ let body=cloneRig(a.root),mixer=new T.AnimationMixer(body)
+ let idle=a.clips.find(c=>/^idle$/i.test(c.name))||a.clips.find(c=>/idle/i.test(c.name))
+ let walk=a.clips.find(c=>/running_a|walking_a/i.test(c.name))||a.clips.find(c=>/run|walk/i.test(c.name))
+ let scale=height/a.size.y
+ body.scale.multiplyScalar(scale);body.position.y-=a.base*scale
+ rig={body,key,mixer,idle:idle&&mixer.clipAction(idle),walk:walk&&mixer.clipAction(walk),x:u.x,z:u.z,yaw:0}
+ rigs.set(u,rig)
+ }
+ g.add(rig.body);g.userData.rig=rig
+ return true
+}
+function animate(g,u,dt){
+ let r=g.userData.rig
+ if(!r)return
+ let moving=Math.hypot(u.x-r.x,u.z-r.z)>.0001
+ if(moving){r.yaw=Math.atan2(u.x-r.x,u.z-r.z);r.x=u.x;r.z=u.z}
+ else if(hostile(u))r.yaw=Math.atan2(s.p.x-u.x,s.p.z-u.z)
+ g.rotation.y=r.yaw
+ let next=r.attack?.isRunning()?r.attack:moving&&r.walk?r.walk:r.idle
+ if(next&&next!==r.current){r.current?.fadeOut(.12);next.reset().fadeIn(.12).play();r.current=next}
+ r.mixer.update(dt)
+}
+
 function house(x,z){
+ let key=(z<0?['building_blacksmith_red','building_church_blue','building_home_B_blue']:['building_home_A_red','building_tavern_red','building_market_green'])[x/6+1]
+ if(prop(world,key,x,z,5.1,z<0?0:Math.PI,true))return
  mesh(world,'box',0x917456,x,1.2,z,4,2.4,3)
  for(let j of [-1,1]){
  mesh(world,'box',0x633535,x+j*1.12,3.05,z,2.85,.25,3.8).rotation.z=-j*.59
@@ -441,7 +495,9 @@ function model(u){
  let c=u.pid!==undefined?[0x395aa4,0x328992,0x784390][u.role]:enemy?0x8c2935:u.kind==='ally'?0x719649:[0x657d84,0x924e39,0x775878][u.id%3]
  world.add(g);actors.set(u,g)
  if(!u.hp){mesh(g,'ball',0xb7ac94,0,.13,0,.58,.35,.42);return}
- if(wolf){mesh(g,'ball',0x584c45,0,.45,0,.7,.8,1.4);mesh(g,'ball',0x92867c,0,.72,.55,.64);for(let j of [-1,1])mesh(g,'cone',0x342c28,j*.2,1,.48,.21,.33,.2)}
+ let key=u.pid!==undefined?['Knight','Mage','Rogue_Hooded'][u.role]:boss?'Knight':enemy?'Rogue_Hooded':['Mage','Knight','Rogue','Barbarian','Mage','Rogue'][u.id%6]
+ if(!wolf&&costume(g,u,key,u.pid!==undefined?2.02:1.9)){}
+ else if(wolf){mesh(g,'ball',0x584c45,0,.45,0,.7,.8,1.4);mesh(g,'ball',0x92867c,0,.72,.55,.64);for(let j of [-1,1])mesh(g,'cone',0x342c28,j*.2,1,.48,.21,.33,.2)}
  else{
  for(let j of [-1,1])mesh(g,'tube',0x302a2b,j*.13,.28,0,.2,.56,.21)
  mesh(g,'cone',c,0,.83,0,.88,1.18,.74)
@@ -466,18 +522,43 @@ function build(){
  for(let x of [-6,0,6])for(let z of [-8,8.5])house(x,z)
  for(let i=0;i<115;i++){
  let x=i<70?-9-17*rnd():rnd()*53-26,z=i<70?(rnd()<.5?-1:1)*(4+rnd()*6):(rnd()<.5?-1:1)*(10+rnd()*2),h=2+3*rnd()
+ if(prop(world,i%3?'tree_single_A':'tree_single_B',x,z,h,i*2.39))continue
  mesh(world,'tube',0x53392a,x,.72,z,.27,1.5,.27)
  for(let k=0;k<3;k++)mesh(world,'cone',[0x183e36,0x245447,0x326255][k],x,h*(.42+.2*k),z,h*(.6-.11*k),h*.63,h*(.6-.11*k))
  }
  for(let i=0;i<220;i++)mesh(world,'ball',rnd()<.5?0x6a7952:0x384f39,rnd()*51-25.5,0,rnd()*19-9.5,.5,.32,.55)
  }else for(let i=0;i<78;i++)mesh(world,'ball',0x504959,i%2?rnd()*18-9:(i%4?9:-9),.43,i%2?(i%4===1?-10:10):rnd()*19-9,2,2+rnd()*2,2)
+ if(!cave){
+ prop(world,'building_well_blue',-3.1,-2,2.1,0,true)
+ prop(world,'tent',-12,-3,3.2,.7,true)
+ prop(world,'barrel_small_stack',4,4,1.05)
+ prop(world,'table_long_decorated_A',-4,4,2.3,.3,true)
+ prop(world,'wall_arched',22,-2.8,4,0,true)
+ for(let i=0;i<18;i++)prop(world,'rock_single_A',i*2.9-25,i%2?6.4:-6.2,.55+(i%4)*.21,i)
+ }else{
+ for(let i=-2;i<=2;i++){
+ prop(world,'wall',4*i,-9.6,4.02,0,true)
+ for(let j=-2;j<=2;j++){
+ let floor=assets.floor_tile_large
+ if(floor&&prop(world,'floor_tile_large',i*4,j*4,4.01,0,true))world.children.at(-1).position.y=-floor.size.y*4.01/Math.max(floor.size.x,floor.size.z)+.004
+ }
+ }
+ prop(world,'wall_arched',0,-9,4.5,0,true)
+ for(let x of [-4,4])prop(world,'banner_blue',x,-8.7,2.8)
+ }
+ for(let x of cave?[-5,5]:[-2,2,20,24]){
+ let z=cave?-5:x>10?-2:-3
+ prop(world,'torch_lit',x,z,1.65)
+ let lamp=new T.PointLight(0xff8238,8,5);lamp.position.set(x,1.7,z);world.add(lamp)
+ }
  for(let u of s.walls.filter(alive)){
+ if(prop(world,'pillar_decorated',u.x,u.z,3.25))continue
  mesh(world,'tube',0x888076,u.x,1.3,u.z,1.25,2.6,1.25)
  for(let h of [.22,2.64])mesh(world,'box',0x696565,u.x,h,u.z,1.55,.38,1.55)
  }
  for(let u of [...s.loot.filter(local),gate()]){
  let c=u.name?0x53eeff:0xbf72ff
- ring(world,c,u.x,u.z,.84);mesh(world,'ball',c,u.x,.84,u.z,.51,1.4,.51,true)
+ ring(world,c,u.x,u.z,.84);if(!u.name||!prop(world,'chest_gold',u.x,u.z,1.32,0,true))mesh(world,'ball',c,u.x,.84,u.z,.51,1.4,.51,true)
  let l=new T.PointLight(c,6,5);l.position.set(u.x,1,u.z);world.add(l)
  }
  for(let f of s.fields.filter(local)){
@@ -489,6 +570,14 @@ function build(){
 }
 let audio
 fx=(a,b,c,r)=>{
+ let rig=rigs.get(a)
+ if(rig){
+ let clip=assets[rig.key].clips.find(k=>k.name===(r>0&&c!==0xff5566?'Spellcast_Shoot':'Unarmed_Melee_Attack_Punch_A'))
+ if(clip){
+ rig.attack=rig.mixer.clipAction(clip).reset().setLoop(T.LoopOnce,1).play()
+ if(dist(a,b)>.1)rig.yaw=Math.atan2(b.x-a.x,b.z-a.z)
+ }
+ }
  let g=new T.Group();scene.add(g);g.position.set(b.x,.12,b.z)
  ring(g,c,0,0,1)
  let lamp=new T.PointLight(c,9+r*6,7);lamp.position.y=1.6;g.add(lamp)
@@ -524,7 +613,7 @@ function show(content,exit=true){
 }
 function start(){
  function begin(lab){s=fresh(+$('role').value,$('name').value.replace(/[^а-яёa-z0-9 -]/gi,'').trim()||'Каэль',lab);selected=null;close()}
- show('<small>PROJECT ASCENSION　 /　 0.2　 /　 ОТРЯД</small><h1>Колокол Эйры</h1><p>Колокол звенит под землёй. Деревня слышит в нём голоса тех, кого ещё вчера хоронили. До следующего удара успей решить, кому достанется печать.</p><input id="name" maxlength="16" value="Каэль"><select id="role">'+roles.map((n,i)=>'<option value="'+i+'" '+(i===1?'selected':'')+'>'+n+'</option>').join('')+'</select><p>'+btn('Начать путь',()=>begin(false))+btn('Песочница',()=>begin(true))+btn('Загрузить',()=>persist(false))+'</p><small>Поговори с Талем, Руной и Веем, чтобы собрать отряд. Нажми на землю для движения. Подойди к жителю и нажми на него. Для удара или магии сначала выбери действие, затем цель. Золотые кольца отмечают жителей, синие — находки, лиловые — переходы.</small><p id="msg"></p>',!!$('hud').innerHTML&&s.p.hp>0)
+ show('<small>PROJECT ASCENSION　 /　 0.3　 /　 ЭЙРА</small><h1>Колокол Эйры</h1><p>Колокол звенит под землёй. Деревня слышит в нём голоса тех, кого ещё вчера хоронили. До следующего удара успей решить, кому достанется печать.</p><input id="name" maxlength="16" value="Каэль"><select id="role">'+roles.map((n,i)=>'<option value="'+i+'" '+(i===1?'selected':'')+'>'+n+'</option>').join('')+'</select><p>'+btn('Начать путь',()=>begin(false))+btn('Песочница',()=>begin(true))+btn('Загрузить',()=>persist(false))+'</p><small>Поговори с Талем, Руной и Веем, чтобы собрать отряд. Нажми на землю для движения. Подойди к жителю и нажми на него. Для удара или магии сначала выбери действие, затем цель. Золотые кольца отмечают жителей, синие — находки, лиловые — переходы.</small><br><small>Модели · Kay Lousberg, KayKit · CC0</small><p id="msg"></p>',!!$('hud').innerHTML&&s.p.hp>0)
 }
 function persist(write){
  const fail=()=>{if($('msg'))$('msg').textContent='Нет доступного сохранения или хранилище закрыто';else{log('Ошибка хранилища');refresh()}}
@@ -628,7 +717,7 @@ canvas.onpointerdown=e=>{
  ray.setFromCamera(new T.Vector2(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2),camera)
  let t=ray.ray.intersectPlane(plane,new T.Vector3())
  let hits=ray.intersectObjects([...actors.values()].filter(g=>g!==actors.get(s.p)),true)
- if(hits.length){let g=hits[0].object.parent;t=[...actors].find(a=>a[1]===g)?.[0]||t}
+ if(hits.length){let g=hits[0].object;while(g.parent&&g.parent!==world)g=g.parent;t=[...actors].find(a=>a[1]===g)?.[0]||t}
  if(t)interact(t)
 }
 $('map').onclick=e=>{if(modal||s.fight)return;selected=null;let r=e.target.getBoundingClientRect();dest=bound({x:(e.offsetX*184/r.width-92)/3.4,z:(e.offsetY*76/r.height-38)/3.4})}
@@ -653,7 +742,7 @@ function frame(now){
  if(r>0)ring(world,selected===null?0x67afae:0xf2bc69,p.x,p.z,r)
  }
  }
- for(let [a,g] of actors){g.position.set(a.x,a.hp ? .035*Math.sin(now*.004+a.x):0,a.z);if(a===p&&dest)g.rotation.y=Math.atan2(dest.x-p.x,dest.z-p.z)}
+ for(let [a,g] of actors){animate(g,a,dt);g.position.set(a.x,a.hp ? .035*Math.sin(now*.004+a.x):0,a.z);if(a===p&&dest)g.rotation.y=Math.atan2(dest.x-p.x,dest.z-p.z)}
  let day=s.zone ? .05:Math.max(.09,Math.sin((s.time-6)*Math.PI/12))
  sun.intensity=day*2.35;sky.intensity=.7+day
  sun.target.position.set(p.x,0,p.z);sun.position.set(p.x-11,19,p.z+6)
