@@ -148,6 +148,22 @@ jobs:
             frame(200+a.id*20)
             if(!renderer.info.render.calls)throw Error('Empty region '+a.name)
           }
+          s=fresh()
+          Object.assign(s.p,{x:4,z:5})
+          refresh()
+          frame(420)
+          const goal={x:4,z:14}
+          interact(goal)
+          if(!dest?.next)throw Error('Missing turn around house')
+          let steps=0
+          while(dest&&steps++<280){
+            const before={...s.p}
+            walk(dest,.12)
+            if(blocked(s.p)||!clearLine(before,s.p))throw Error('House collision failed')
+            if(dist(s.p,dest)<.001)dest=dest.next
+          }
+          if(dist(s.p,goal)>.01)throw Error('Incomplete house detour')
+          if(!props.every(([key])=>assets[key]))throw Error('Unloaded scenery model')
           document.body.dataset.smoke='passed'
           """
           Path('_site/check.html').write_text(page.replace('start();requestAnimationFrame(frame)','start();'+script))
