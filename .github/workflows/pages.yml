@@ -74,6 +74,27 @@ jobs:
           refresh()
           frame(32)
           if(!actors.get(s.units[15])?.userData.rig)throw Error('Boss mesh missing')
+          const target=s.units[15]
+          const heroRig=rigs.get(s.p)
+          for(let id=0;id<spells.length;id++){
+            const [label,rank,_,color]=spells[id]
+            fx(s.p,target,color,rank,id,[s.units[14]])
+            const effect=pulses.at(-1)
+            drawMagic(effect.t+340)
+            if(!motes.count||!heroRig.attack?.isRunning())throw Error('Missing effect or animation: '+label)
+            if(id===8||id===16||id===17)renderer.render(scene,camera)
+            drawMagic(effect.t+3000)
+            if(pulses.length||motes.count||effect.mark.parent)throw Error('Effect cleanup: '+label)
+          }
+          reactToHit(target)
+          const targetRig=rigs.get(target)
+          targetRig.reaction.at=0
+          animate(actors.get(target),target,.04)
+          if(targetRig.attack?.getClip().name!=='Hit_A')throw Error('Hit animation missing')
+          hit(target,10000)
+          targetRig.reaction.at=0
+          animate(actors.get(target),target,.04)
+          if(targetRig.attack?.getClip().name!=='Death_A')throw Error('Death animation missing')
           document.body.dataset.smoke='passed'
           """
           Path('_site/check.html').write_text(page.replace('start();requestAnimationFrame(frame)','start();'+script))
