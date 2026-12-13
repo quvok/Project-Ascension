@@ -24,23 +24,17 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/configure-pages@v5
-      - name: Inventory CC0 packs
-        run: |
-          git clone --filter=blob:none --no-checkout https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0.git /tmp/pack0
-          git -C /tmp/pack0 ls-tree -r --name-only 672074b73ba276876a19e8816ecdc5241817ab47 | grep -Ei '\.(gltf|glb|png)$' | sed 's/^/MODEL0 /'
-          git clone --filter=blob:none --no-checkout https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0.git /tmp/pack1
-          git -C /tmp/pack1 ls-tree -r --name-only b0ca9bd96a8072ab36a3a5464f00ed1e06a16d07 | grep -Ei '\.(gltf|glb|png)$' | sed 's/^/MODEL1 /'
-          git clone --filter=blob:none --no-checkout https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0.git /tmp/pack2
-          git -C /tmp/pack2 ls-tree -r --name-only 84fa4e91af6a88989be7c99e0891cede11f2ca38 | grep -Ei '\.(gltf|glb|png)$' | sed 's/^/MODEL2 /'
       - name: Prepare game
         run: |
           test -s index.html
           mkdir -p _site
+          python3 tools/models.py
           npm pack three@0.170.0 --ignore-scripts --silent
-          tar -xzf three-0.170.0.tgz package/build/three.module.js package/LICENSE
+          tar -xzf three-0.170.0.tgz package/build/three.module.js package/LICENSE package/examples/jsm/loaders/GLTFLoader.js package/examples/jsm/utils/BufferGeometryUtils.js package/examples/jsm/utils/SkeletonUtils.js
           cp package/build/three.module.js _site/
           cp package/LICENSE _site/three-LICENSE.txt
-          sed 's|https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js|./three.module.js|' index.html > _site/index.html
+          cp -r package/examples/jsm _site/addons
+          sed -e 's|https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js|./three.module.js|g' -e 's|https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/|./addons/|g' index.html > _site/index.html
       - name: Check WebGL, party controls and combat in Chromium
         timeout-minutes: 3
         run: |
