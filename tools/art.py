@@ -45,13 +45,16 @@ def scan(i):
     try:
         z=obtain(i)
         print('PACK',i,len(z.namelist()))
+        if i==0:
+            print('ITEM',z.read('MedievalVillageKit_Godot/kit/structures/Inn.tscn')[:600].decode().replace('\n',' '))
+            print('ITEM',str(doc(z,next(n for n in z.namelist() if n.endswith('Tree_Oak_A.glb')))['materials'])[:550])
         for p in z.namelist():
             if '__MACOSX' in p: continue
-            if i in (0,2,3,4) and (p.endswith(('Tree_Oak_A.glb','Boat_Fishing.glb','Male_Ranger.gltf','UAL1_Standard.glb','Male_Regular.gltf','Male_Regular.glb','MarketStall.glb'))):
+            if i in (2,3,4) and (p.endswith(('Tree_Oak_A.glb','Boat_Fishing.glb','Male_Ranger.gltf','UAL1_Standard.glb','Male_Regular.gltf','Male_Regular.glb','MarketStall.glb'))):
                 d=doc(z,p)
                 print('DATA',i,p,[m.get('name') for m in d.get('meshes',[])][:16], [m.get('name') for m in d.get('materials',[])][:8],[m.get('uri','')[:50] for m in d.get('images',[])][:6], [m.get('name') for m in d.get('nodes',[])][:10],[m.get('name') for m in d.get('animations',[])][:60])
             if i==3 and p.endswith(('.gltf','.glb')): print("FILE",p)
     except Exception as e: print('INFO',i,type(e).__name__)
 if __name__=='__main__':
     os.makedirs('art-cache',exist_ok=True)
-    with ThreadPoolExecutor(2) as pool: list(pool.map(scan,[0,3,2,4]))
+    with ThreadPoolExecutor(2) as pool: list(pool.map(scan,[0,4,2,3]))
