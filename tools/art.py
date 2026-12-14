@@ -17,7 +17,7 @@ def files(pack):
         name=a.parent.get_text(' ',strip=True)
         if 'MedievalVillageKit_Godot_0.3.0' not in name and '[Standard]' not in name: continue
         from urllib.parse import urlparse
-        print("PROBE",i,list(a.attrs.keys()),str(a["href"])[:10],urlparse(link).path.split('/')[1:2])
+        print("PROBE",pack,list(a.attrs.keys()),str(a["href"])[:10],urlparse(link).path.split('/')[1:2])
         r=session.post(link.split('?')[0]+'/file/'+a['data-upload_id'],headers={'Referer':link,'X-Requested-With':'XMLHttpRequest'},data={'csrf_token':page.select_one('meta[name=csrf_token]')['value']},timeout=40)
         r.raise_for_status()
         data=session.get(r.json()['url'],timeout=150)
