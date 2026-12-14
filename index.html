@@ -1,56 +1,8 @@
 <!doctype html>
 <html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Project Ascension • Колокол Эйры</title>
-<style>
-*{box-sizing:border-box}body{margin:0;color:#efe2c5;background:#10171a;font:16px Georgia,serif;overflow:hidden}
-canvas{display:block;touch-action:none}aside,section,nav,#panel{position:fixed;background:linear-gradient(130deg,#142026f7,#0b0e13ed);border:1px solid #8e774d;box-shadow:0 6px 24px #0008,inset 0 0 0 3px #101315;padding:12px}
-aside{top:12px;left:12px;width:210px}section{right:12px;top:12px;text-align:center}nav{bottom:12px;left:50%;transform:translateX(-50%);width:max-content;max-width:96vw;text-align:center}
-button,input,select{background:#202b30;color:#f1dfb8;font:inherit;border:1px solid #756342;margin:3px;padding:8px;cursor:pointer}
-button:hover,.on{background:#65482a;border-color:#ffc978;color:white}
-h1,h2,b{color:#efc785;font-weight:normal;letter-spacing:1px;margin:6px 0}
-h1{font-size:clamp(24px,5vw,47px);letter-spacing:4px}small{color:#c3b9a2}p{line-height:1.45}
-#modal{position:fixed;inset:0;background:#05090c88;display:grid;place-items:center}
-#modal:empty{display:none}#panel{position:relative;width:min(560px,94vw);max-height:88dvh;overflow:auto;padding:26px}
-#feed{position:fixed;bottom:115px;left:15px;pointer-events:none;text-shadow:1px 1px 3px black;background:#1116;padding:6px}
-.bar{margin:5px 0;text-align:center;font:13px Arial;padding:2px;border:1px solid #ffffff25}
-#map{margin:auto;cursor:crosshair}#keys{overflow:auto;white-space:nowrap;max-width:90vw}
-@media(max-width:700px),(max-height:520px){body{font-size:13px}aside,section,nav{padding:5px}aside{width:143px}button{padding:5px;margin:2px}#map{width:112px}#feed{bottom:101px}#panel{padding:16px}}
-#roster{display:flex;flex-direction:column;gap:3px;margin-top:5px}
-#roster button{text-align:left;margin:0;padding:5px;font-size:14px}
-#order{position:fixed;top:15px;left:50%;transform:translateX(-50%);padding:8px 14px;color:#ffe5ab;background:#10171bea;border:1px solid #927344;max-width:48vw;text-align:center;pointer-events:none}
-#order:empty{display:none}#order em{color:#fea492;font-style:normal}#order span{color:#94dbd4}
-#stats{max-height:46dvh;overflow:auto}#hud{max-height:34dvh;overflow:auto}
-#panel{background:radial-gradient(ellipse at top,#233637,#0c1319 82%);border:1px solid #c0a266;box-shadow:0 12px 60px #000b,inset 0 0 0 5px #0e171c,inset 0 0 0 6px #64543a}
-#panel h1,#panel h2{text-shadow:0 3px 8px #000}button{border-radius:2px}
-@media(max-width:850px){#order{top:auto;bottom:115px;max-width:95vw;width:max-content;font-size:12px;padding:4px}#roster button{font-size:12px}#feed{bottom:152px;font-size:11px}}
-@media(max-height:500px){#order{bottom:auto;top:6px;max-width:50vw}#feed{bottom:96px}#stats{max-height:57dvh}}
-#forecast{position:fixed;bottom:clamp(128px,18vh,182px);left:50%;transform:translateX(-50%);background:#091516f5;border:1px solid #aa905b;padding:9px;text-align:center;width:min(92vw,480px);box-shadow:0 6px 26px #0009}
-#prediction{max-height:12vh;overflow:auto;margin:6px 0;color:#d1e8e5}
-#applyCast{background:#28534c}button:disabled{opacity:.42}
-.weave{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;margin:15px 0}
-.rune{text-align:center;min-width:0}.rune small{display:block}.rune select{width:98%;margin:12px 0 6px}
-.glyph{display:grid;place-items:center;width:68px;height:68px;border:1px solid var(--ink);border-radius:50%;color:var(--ink);font-size:35px;margin:6px auto;box-shadow:0 0 16px -6px var(--ink),inset 0 0 12px -5px var(--ink);outline:1px solid #ae996c;outline-offset:4px}
-.resonance,.stored{border-top:1px solid #76613c;padding:10px 0}
-#newname{max-width:95%}
-@media(max-height:520px){#forecast{bottom:105px;padding:4px;max-width:65vw}#prediction{margin:2px;max-height:9vh}}
-#panel:has(.editor){width:min(630px,96vw);max-height:94dvh;padding:18px}
-.editor h1{font-size:clamp(23px,5vw,36px);margin:8px 0}
-.identity,.pair,.points{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.identity{margin-top:14px;align-items:center}
-.editor label{color:#d0b988;font-size:14px;display:block}
-.editor input,.editor select{display:block;width:100%;margin:4px 0 7px;min-width:0;font-size:15px}
-#portrait{width:100%;max-width:215px;margin:auto;border:1px solid #85704d;background:radial-gradient(#294346,#10191d)}
-.spin{text-align:center}.points{margin:12px 0}.points>div{padding:9px;background:#ffffff06;border-left:1px solid #867451}
-.points button,.spin button{min-width:38px}.editor p{margin:10px 0}.launch button{margin:3px 4px 4px 0}
-@media(max-width:500px){.editor select,.editor input{padding:5px}.editor label{font-size:12px}.points>div{padding:6px}.points b{letter-spacing:0}.identity{grid-template-columns:42% 1fr}.editor p{font-size:14px}}
-#atlas{width:100%;height:auto;cursor:crosshair;border:1px solid #937849}
-#panel:has(#atlas){width:min(920px,96vw);padding:16px}
-.waypoints{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
-.waypoint{border-top:1px solid #887452;padding:10px 0}
-#cam button{padding:5px 6px;margin:2px}
-@media(max-width:700px){#cam button{padding:5px 4px;margin:1px}#region{font-size:11px;letter-spacing:0}}
-</style>
-<canvas id="view"></canvas><div id="order"></div><aside id="stats"></aside><section><b id="region"></b><canvas id="map" width="184" height="76"></canvas><div id="cam"></div></section><div id="feed"></div><nav id="hud"></nav><div id="forecast" hidden><b id="aimTitle"></b><div id="prediction"></div><button id="applyCast">Применить</button><button id="cancelCast">Отмена</button></div><div id="modal"><div id="panel">Загрузка Three.js… Нужны интернет и WebGL 2.</div></div>
+<link rel="stylesheet" href="./game/interface.css">
+<canvas id="view"></canvas><div id="guide" hidden></div><div id="objective"></div><div id="order"></div><aside id="stats"></aside><section><b id="region"></b><span id="clock"></span><canvas id="map" width="184" height="76"></canvas><div id="cam"></div></section><div id="feed"></div><nav id="hud"></nav><div id="forecast" hidden><b id="aimTitle"></b><div id="prediction"></div><button id="applyCast">Применить</button><button id="cancelCast">Отмена</button></div><div id="modal"><div id="panel">Загрузка Three.js… Нужны интернет и WebGL 2.</div></div>
 <script>
 function loadingError(message){
  const box=document.getElementById('panel')
@@ -64,6 +16,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {clone as cloneRig} from 'three/addons/utils/SkeletonUtils.js'
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js'
 
+import {kiln,packPeace,fence,sentryPosts,packHint,quench,schedule,intent} from './game/valley.js'
 const roles=['Воин','Маг','Некромант','Паладин','Призыватель','Следопыт','Убийца','Друид','Боевой маг','Алхимик','Иллюзионист','Колдун']
 const paths=[
  [105,[4,5,7],0,0],[72,[0,1,2,3],2,1],[84,[10,11,5],5,2],
@@ -144,114 +97,10 @@ const folk=[
 ['Соль',12,3,'Изгнанница','Принеси печать мне, и я продам её за рекой.'],
 ['Лис',16,-5,'Могильщик','Фиолетовый огонь ведёт в склеп. За дверью нет солнца.']]
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z),clamp=(n,a,b)=>Math.max(a,Math.min(n,b))
-const sites=[
- ['Эйра',0,0,'Дом старосты и площадь Совета'],
- ['Чёрный бор',-19,0,'Старая тропа к печати'],
- ['Руины',19,0,'Восточная арка ведёт в склеп'],
- ['Сосновый дозор',-46,-23,'Дальний лагерь лесничих','Карта лесничего'],
- ['Белая обитель',0,-27,'Монастырь над северной дорогой','Псалтырь'],
- ['Зубцы бури',46,-23,'Развалины на пепельном плато','Громовой осколок'],
- ['Ивовая пристань',-46,26,'Мост и заброшенные склады','Кошель перевозчика'],
- ['Южный торг',0,28,'Рыночная площадь за рекой','Янтарная пряжка'],
- ['Красная застава',46,26,'Последний форт на тракте','Печать гарнизона']
-].map(([name,x,z,note,relic],id)=>({name,x,z,note,relic,id}))
-const roads=[
- [[-46,-23],[-22,-26],[0,-27],[25,-28],[46,-23]],
- [[-46,-23],[-46,-9],[-46,26],[-23,29],[0,28],[26,27],[46,26],[46,-23]],
- [[-46,0],[-19,0],[0,0],[19,0],[46,0]],
- [[0,-27],[0,-13],[0,-6],[0,0],[0,6],[0,12],[0,14],[0,28]],
- [[-46,-23],[-27,-16],[-19,0],[-27,10],[-46,10]],
- [[46,-16],[32,-14],[26,0],[31,12],[46,12]]
-]
-const river=x=>17+1.6*Math.sin(x*.15)
+import {sites,roads,river,segmentDistance,segments,roadGap,props,solids,bucketsByZone,cell} from './game/world.js'
 const inWater=p=>!s.zone&&Math.abs(p.z-river(p.x))<2.1&&![-46,0,46].some(x=>Math.abs(p.x-x)<1.65)
-// Coordinates are shared by rendering, movement, line of sight and path finding.
-function segmentDistance(x,z,a,b){
- let dx=b.x-a.x,dz=b.z-a.z,t=clamp(((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz||1),0,1)
- return Math.hypot(x-a.x-t*dx,z-a.z-t*dz)
-}
-const segments=roads.flatMap(path=>path.slice(1).map(([x,z],i)=>[{x:path[i][0],z:path[i][1]},{x,z}]))
-function roadGap(x,z){let d=Infinity;for(let [a,b] of segments)d=Math.min(d,segmentDistance(x,z,a,b));return d}
-const props=[],solids=[],bucketsByZone=[new Map(),new Map()]
-function cell(x,z){return Math.floor(x/4)*100+Math.floor(z/4)}
-function solid(x,z,w,d,kind,round=false,zone=0){
- let o={x,z,w:w/2+.24,d:d/2+.24,kind,round,zone}
- solids.push(o)
- let map=bucketsByZone[zone]
- for(let i=Math.floor((x-o.w)/4);i<=Math.floor((x+o.w)/4);i++)
- for(let j=Math.floor((z-o.d)/4);j<=Math.floor((z+o.d)/4);j++){
- let key=i*100+j;if(!map.has(key))map.set(key,[])
- map.get(key).push(o)
- }
-}
-function planWorld(){
- function put(key,x,z,size,angle=0,width=true){props.push([key,x,z,size,angle,width])}
- function building(key,x,z,size,angle=0){
- put('building_'+key,x,z,size,angle)
- solid(x,z,size*.91,size*.91,'house')
- }
- function item(key,x,z,w,d=w,angle=0){
- put(key,x,z,w,angle);solid(x,z,w,d,key)
- }
- function arch(x,z,size){
- put('wall_arched',x,z,size)
- for(let side of [-1,1])solid(x+side*size*.405,z,size*.19,.85,'post')
- }
- for(let x of [-46,0,46])for(let sign of [-1,1])solid(x+sign*1.56,river(x),.22,6.2,'rail')
- for(let x of [-10.5,-4,4]){
- let i=[-10.5,-4,4].indexOf(x)
- building(['blacksmith_red','church_blue','home_B_blue'][i],x,-9,5.1)
- building(['home_A_red','tavern_red','market_green'][i],x,9.5,5.1,Math.PI)
- }
- item('building_well_blue',-3,-3,1.9)
- item('tent',-13,-3.9,3,2.7)
- item('barrel_small_stack',4,4,1.05)
- item('table_long_decorated_A',-4,4,2.3,1.4)
- arch(22,-2.8,4)
- for(let a of sites.slice(3)){
- let {x,z,id}=a
- put('torch_lit',x-2.2,z+2.25,1.8,0,false)
- if(id===3){
- for(let k of [-1,1])item('tent',x+5*k,z-6,3.8,3.8)
- item('table_long_decorated_A',x-5,z+3.5,2.6,1.2)
- }
- if(id===4){
- building('church_blue',x,z-5.8,6.6)
- for(let n of [-1,1])building('home_B_blue',x+n*7,z+5,4.5)
- }
- if(id===5){arch(x,z-5,6);for(let n of [-1,1])item('wall',x+n*6,z-5,6,1)}
- if(id===6){
- building('tavern_red',x-6,z,6);item('tent',x+6,z+6.6,3.6)
- for(let k of [-1,1])item('barrel_small_stack',x+3.6*k,z-5,1.5)
- }
- if(id===7){
- building('market_green',x-6,z-4.8,5.5);building('market_green',x+6,z-4.8,5)
- building('home_A_red',x,z+5.2,5)
- }
- if(id===8){
- building('blacksmith_red',x,z+6.9,5.5)
- for(let j of [-1,1]){
- put('wall',x+6*j,z-4.2,5,Math.PI/2);solid(x+6*j,z-4.2,1,5,'wall')
- put('banner_blue',x+3*j,z-3,2,0,false)
- }
- }
- }
- for(let x of [-5,5])solid(x,-5,.44,.44,'torch',true,1)
- for(let x of [-2,2,20,24])solid(x,x>10?-2:-3,.38,.38,'torch',true)
- for(let x of [-1.84,1.84])solid(x,-9,.85,.85,'post',false,1)
- solid(0,-9.6,20,1,'wall',false,1)
- let seed=873,random=()=>((seed=seed*16807%2147483647)/2147483647)
- for(let i=0;i<1220;i++){
- let x=random()*119-59.5,z=random()*71-35.5
- if((Math.abs(x)<26&&Math.abs(z)<11)||sites.some(a=>Math.hypot(x-a.x,z-a.z)<9)||Math.abs(z-river(x))<3.7)continue
- let rock=(x>24&&random()<.7)||i%5===0,w=rock?.65+random()*1.75:1.55+random()*1.45
- if(roadGap(x,z)<2.05+w*.72||solids.some(o=>o.zone===0&&Math.hypot(o.x-x,o.z-z)<Math.max(o.w,o.d)+w*.5+.58))continue
- put(rock?'rock_single_A':i%3?'tree_single_A':'tree_single_B',x,z,w,i)
- solid(x,z,rock?w:w*.29,rock?w:w*.29,rock?'rock':'tree',true)
- }
-}
-planWorld()
 function occupied(v,zone,t){
+ if(!zone&&v.q?.[1]===fence&&sentryPosts.some(([x,z])=>Math.hypot(x-t.x,z-t.z)<.63))return true
  let list=bucketsByZone[zone]?.get(cell(t.x,t.z))
  if(list)for(let o of list){
  let x=Math.abs(t.x-o.x),z=Math.abs(t.z-o.z)
@@ -313,6 +162,7 @@ function travel(a){
  Object.assign(s.p,{x:a.x,z:a.z});rally();s.time=(s.time+1)%24;check();log('Переход • '+a.name);return true
 }
 function clearLine(a,b){
+ if(!s.zone&&s.q[1]===fence&&sentryPosts.some(([x,z])=>segmentDistance(x,z,a,b)<.63))return false
  let dx=b.x-a.x,dz=b.z-a.z
  let list=bucketsByZone[s.zone]
  for(let i=Math.floor(Math.min(a.x,b.x)/4);i<=Math.floor(Math.max(a.x,b.x)/4);i++)
@@ -410,7 +260,9 @@ function xp(n){
 }
 function quest(i,out){if(s.q[i])return;s.q[i]=out;s.rep+=out==='Печать продана'?-2:1;
  if(i===2){s.fate=out==='Страж пал'?'broken':'bound';s.points+=4}
- s.gold+=15;xp(35);log(out+' • +15 монет')}
+ const reward=i===1?(out===fence?0:out===packPeace?6:8):15
+ if(out===packPeace)s.rep++
+ s.gold+=reward;xp(35);log(out+(reward?' • +'+reward+' монет':'')+' • 35 опыта')}
 function hit(u,n,type='physical'){
  if(u.hp<=0)return
  if(u.pause>0){u.pending=(u.pending||0)+n;log(u.name+' • отложено '+u.pending);return}
@@ -424,6 +276,7 @@ function hit(u,n,type='physical'){
  }
 }
 function surface(t,type,r=2){
+ if(type==='water')quench(s,t,r,quest)
  let f=s.fields.find(a=>local(a)&&dist(t,a)<1.9)
  if(f){
  let pair=[type,f.type]
@@ -520,6 +373,10 @@ function thaw(u){
  fx(u,u,0xffcf66,5,21)
  if(n){log('Время вернулось • '+n);hit(u,n)}
 }
+function pickTarget(u){
+ const score=a=>dist(a,u)+a.hp/a.max*2+(sight(u,a)?0:3)-(a.guard?4:0)
+ return standing().sort((a,b)=>score(a)-score(b))[0]
+}
 function enemyTurn(u){
  if(!threat(u))return
  u.alert=true
@@ -527,8 +384,7 @@ function enemyTurn(u){
  if(u.stun>0){u.stun--;log(u.name+' пропускает ход');return}
  let targets=standing()
  if(!targets.length)return
- let score=a=>dist(a,u)+a.hp/a.max*2+(sight(u,a)?0:3)-(a.guard?4:0)
- let p=targets.sort((a,b)=>score(a)-score(b))[0]
+ let p=pickTarget(u)
  let ranged=u.kind==='shade',boss=u.kind==='boss',range=ranged?5:1.8
  if(boss&&u.hp<=48&&!u.awake){
  u.awake=true;log('Второй звон • Страж пробудился')
@@ -541,13 +397,22 @@ function enemyTurn(u){
  let best=!clearLine(u,p)?{...u}:options.map(t=>{let v={...u};move(v,t,Math.min(['wolf','hound'].includes(u.kind)?4:3,Math.max(.5,dist(t,u)-(t===p?1:0))));return v})
  .sort((a,b)=>weight(a)-weight(b))[0]
  function weight(v){return dist(v,p)+(sight(v,p)?0:2)+(s.fields.some(f=>local(f)&&['fire','shock','ice'].includes(f.type)&&dist(f,v)<f.r)?6:0)}
+ if(u.kind==='wolf'&&dist(u,p)>range){
+   // Try the opposite flank when another wolf is already engaging.
+   const mate=enemies().find(v=>v!==u&&v.kind==='wolf'&&dist(v,p)<2)
+   if(mate){
+    const scale=1.35/(dist(mate,p)||1)
+    const flank=bound({x:p.x+(p.x-mate.x)*scale,z:p.z+(p.z-mate.z)*scale})
+    if(dist(u,flank)<=4&&clearLine(u,flank)&&!blocked(flank)&&weight(flank)<2)best=flank
+   }
+ }
  if(!clearLine(u,p))routedMove(u,p,['wolf','hound'].includes(u.kind)?4:3)
  else Object.assign(u,{x:best.x,z:best.z})
  }
  if(dist(p,u)<=range&&sight(u,p)){
  let cover=standing().find(a=>a!==p&&a.guard&&dist(a,p)<3)
  let victim=cover||p
- fx(u,victim,0xff5566,1);hit(victim,boss?15:7,ranged?'arcane':'physical')
+ fx(u,victim,0xff5566,1);hit(victim,boss?15:u.kind==='wolf'&&enemies().some(v=>v!==u&&v.kind==='wolf'&&!v.stun&&!v.pause&&dist(v,victim)<2&&(v.x-victim.x)*(u.x-victim.x)+(v.z-victim.z)*(u.z-victim.z)<0)?10:7,ranged?'arcane':'physical')
  }
 }
 function advance(){
@@ -583,6 +448,7 @@ function tend(a){
 }
 
 function tick(){
+ schedule(s,folk,move,clearLine)
  s.time=(s.time+.1)%24
  if(!s.fight)enemies().filter(u=>u.pause>0).forEach(thaw)
  for(let a of s.fields.filter(local)){
@@ -675,6 +541,7 @@ function trial(n,t){
  let target=t===real.p?s.p:real.reserve.includes(t)?s.reserve[real.reserve.indexOf(t)]:{x:t.x,z:t.z}
  if(!invoke(n,target)){result.reason=s.log[0]||'Недоступно';return result}
  result.ok=true
+ if(!real.q[1]&&s.q[1])result.lines.push(s.q[1])
  let before=[real.p,...real.reserve,...real.units]
  let after=[s.p,...s.reserve,...s.units]
  for(let j=0;j<before.length;j++){
@@ -772,7 +639,7 @@ function cast(i,t,linked=false){
 }
 function learn(i){let r=spells[i][1];if(s.p.known.includes(i)||s.points<r||s.casts<(r-1)*3)return false;s.p.known.push(i);s.points-=r;return true}
 function offer(id){
- if(id===1&&!s.q[1]&&s.gold>=12){s.gold-=12;quest(1,'Ограда оплачена')}
+ if(id===1&&!s.q[1]&&s.gold>=12){s.gold-=12;quest(1,fence);settle(s)}
  if(s.seal===1&&[0,8,10].includes(id)){
  s.seal=2;quest(0,id===0?'Печать возвращена':id===8?'Печать продана':'Печать отдана Стражу')
  if(id===8)s.gold+=30
@@ -815,6 +682,7 @@ function test(){
  for(let i=0;i<20;i++){
  s=fresh(1,'Тест',true)
  let u=s.units[10];u.x=1;u.z=0
+ if(i===14)u.kind='hound'
  s.units[11].hp=999;s.units[11].alert=true;s.units[11].x=-3;if(i===11)u.hp=0
  check();ok(cast(i,u)===true,'Чары '+i)
  ok(s.p.ap===(spells[i][1]>=4?2:4),'ОД '+i)
@@ -830,7 +698,19 @@ function test(){
  s=fresh();let u=s.units[10];u.x=1;u.z=0;check();cast(0,u);ok(u.hp===9,'Урон');end();ok(u.hp===4,'Огонь')
  s.p.ap=0;let mp=s.p.mp;cast(0,u);ok(u.hp===4&&s.p.mp===mp,'Лимит ОД')
  let copy=JSON.stringify(s);s=JSON.parse(copy);ok(copy===JSON.stringify(s),'Снимок')
- s=fresh();offer(1);ok(!!s.q[1],'Забор')
+ s=fresh();offer(1);ok(s.gold===6&&s.q[1]===fence,'Забор')
+ offer(1);ok(s.gold===6,'Повторная оплата')
+ ok(blocked({x:-6,z:2})&&!blocked({x:-6,z:0}),'Проход в ограде')
+ s=fresh();s.gold=11;offer(1);ok(!s.q[1]&&s.gold===11,'Не хватает денег')
+ s=fresh();s.zone=1;surface(kiln,'water');ok(!s.q[1],'Вода в склепе')
+ s.zone=0;surface({x:0,z:0},'water');ok(!s.q[1],'Вода вдали')
+ surface(kiln,'water');ok(s.q[1]===packPeace&&s.gold===24&&s.rep===2,'Отвести стаю')
+ surface(kiln,'water');ok(s.gold===24&&!enemies().some(u=>u.kind==='wolf'),'Стая не вернулась')
+ s=migrate(JSON.parse(JSON.stringify(s)));ok(s.q[1]===packPeace&&!enemies().some(u=>u.kind==='wolf'),'Мир после загрузки')
+ s=fresh(1,'Маг',true);s.units[10].x=-3;check()
+ ok(s.fight&&cast(14,s.p)&&!s.fight&&s.q[1]===packPeace,'Ливень завершает бой')
+ s=fresh();s.time=19;tick();ok(s.units[1].z<2,'Дозор')
+ let before=s.units[1].z;s.fight=true;tick();ok(s.units[1].z===before,'Бой прерывает дозор')
  s=fresh();s.units.slice(10,12).forEach(a=>hit(a,100));ok(!!s.q[1],'Стая')
  s=fresh();hit(s.units[15],100);ok(!!s.q[2],'Страж')
  s=fresh();ok(!learn(8),'Практика');s.casts=3;ok(learn(8)&&!learn(8),'Знания')
@@ -1104,12 +984,47 @@ function decor(){
  }
 }
 
+function drawKiln(){
+ if(s.q[1]===fence){
+  for(const [x,z] of sentryPosts){
+   mesh(world,'box',0x563521,x,.6,z,.16,1.2,.16)
+   for(const y of [.36,.86])mesh(world,'box',0x936643,x,y,z,.12,.14,1.08)
+  }
+ }
+ if(s.q[1])return
+ const {x,z}=kiln
+ mesh(world,'tube',0x3c302c,x,.04,z,1.65,.11,1.65)
+ for(let i=0;i<10;i++){
+  const a=i*Math.PI/5
+  mesh(world,'ball',0x62544b,x+.76*Math.cos(a),.12,z+.76*Math.sin(a),.49,.32,.49)
+  mesh(world,'ball',i%2?0xff842e:0xe24515,x+.39*Math.cos(a),.16,z+.39*Math.sin(a),.26,.14,.24,true)
+ }
+ const glow=new T.PointLight(0xff6929,5,4)
+ glow.position.set(x,.65,z);world.add(glow)
+ ring(world,0xeaba77,x,z,1.1)
+}
+const marker=new T.Vector3()
+function guide(){
+ const tag=$('guide')
+ tag.hidden=true
+ if(modal||s.zone||s.fight||selected!==null||s.q[1])return
+ const ors=s.units[1]
+ const pit=s.askedOrs||s.scent||dist(s.p,kiln)<5||!ors.hp||ors.kind!=='npc'
+ const a=pit?kiln:ors
+ if(dist(s.p,a)>15)return
+ marker.set(a.x,pit?1.3:2.6,a.z).project(camera)
+ if(Math.abs(marker.x)>.87||Math.abs(marker.y)>.8)return
+ tag.hidden=false
+ tag.style.left=(marker.x+1)*50+'%'
+ tag.style.top=(1-marker.y)*50+'%'
+ tag.textContent=pit?'◆ Угольная яма':'◆ Орс'
+}
 function build(){
  dirty=false;world.clear();actors.clear();seed=8
  let cave=s.zone
  if(cave)mesh(world,'box',0x383744,0,-.3,0,18,.58,20)
  if(!cave){
- decor();world.add(ground,scenery)
+ decor();world.add(ground,scenery);drawKiln()
  }else for(let i=0;i<78;i++)mesh(world,'ball',0x504959,i%2?rnd()*18-9:(i%4?9.5:-9.5),.43,i%2?(i%4===1?-10.6:10.6):rnd()*19-9,2,2+rnd()*2,2)
  if(cave){
  for(let i=-2;i<=2;i++){
@@ -1516,7 +1431,7 @@ function book(){
  show('<h2>Книга чар · '+s.p.name+'</h2>'+btn('✦ Плетение чар',()=>forge())+'<p><b>Хрустальный гром</b><br>Роса → Иней → Разряд. Лёд раскалывается и поражает врагов в радиусе лужи.</p><p>Очки знаний · '+s.points+'　 Применений · '+s.casts+'</p>'+spells.map(([n,r,d],i)=>'<p>'+btn(n,()=>{if(s.p.known.includes(i)){selected=i;close()}else if(learn(i)){refresh();book()}else{show('<h2>'+n+'</h2>Нужно '+r+' очк. знаний и '+(r-1)*3+' применений любых чар. '+btn('К книге',book))}},s.p.known.includes(i))+' '+ranks[r-1]+' • '+(s.p.known.includes(i)?r*3+' маны':'изучить за '+r)+'<br><small>'+d+'</small></p>').join(''))
 }
 function journal(){
- show('<h2>Эйра • Журнал</h2><p>Таль у западного дома, Руна на востоке и Вей у леса готовы присоединиться. Выбирай спутника слева вне боя. Для помощи павшему подойди и нажми на него. Оборона перехватывает удары по союзникам в пределах 3 м. Выход из ближнего боя вызывает ответный удар.</p><b>Суд Эйры</b><p>'+(s.decree?edicts[s.decree]:s.fate?'Открой привал в центре деревни и реши её судьбу.':'Выясни причину звона в склепе.')+'</p>'+['Печать в соснах','Серая стая','Второй звон'].map((n,i)=>'<p><b>'+n+'</b><br>'+(s.q[i]||['Найди синий кристалл на западе. Ида и Соль ждут его. Печать также может унять Стража.','Убей двух лесных волков или заплати Орсу 12 монет.','На востоке за колоннами войди в склеп. Победи Безгласного или приблизься с печатью и нажми на него.'][i])+'</p>').join('')+'<hr><p>В бою за ход доступно 6 ОД. Движение на 1,35 м стоит 1 ОД, удар и чары — 2 ОД, чары IV–VI рангов — 4 ОД. Ход врага возвращает 8 маны. Вне боя мана восстанавливается постепенно.</p><small>'+s.log.join('<br>')+'</small>')
+ show('<h2>Эйра • Журнал</h2><p>Таль у западного дома, Руна на востоке и Вей у леса готовы присоединиться. Выбирай спутника слева вне боя. Для помощи павшему подойди и нажми на него. Оборона перехватывает удары по союзникам в пределах 3 м. Выход из ближнего боя вызывает ответный удар.</p><b>Суд Эйры</b><p>'+(s.decree?edicts[s.decree]:s.fate?'Открой привал в центре деревни и реши её судьбу.':'Выясни причину звона в склепе.')+'</p>'+['Печать в соснах','Серая стая','Второй звон'].map((n,i)=>'<p><b>'+n+'</b><br>'+(s.q[i]||['Найди синий кристалл на западе. Ида и Соль ждут его. Печать также может унять Стража.',packHint(s),'На востоке за колоннами войди в склеп. Победи Безгласного или приблизься с печатью и нажми на него.'][i])+'</p>').join('')+'<hr><p>В бою за ход доступно 6 ОД. Движение на 1,35 м стоит 1 ОД, удар и чары — 2 ОД, чары IV–VI рангов — 4 ОД. Ход врага возвращает 8 маны. Вне боя мана восстанавливается постепенно.</p><small>'+s.log.join('<br>')+'</small>')
 }
 function camp(){
  let home=!s.zone&&dist(s.p,{x:0,z:0})<=6
@@ -1533,12 +1448,45 @@ function camp(){
 function inventory(){
  show('<h2>'+s.p.name+' · '+roles[s.p.role]+'</h2>'+biography(s.p)+'<p>Уровень '+s.level+'　 Опыт '+s.xp+' / '+40*s.level+'</p><p>Монет '+s.gold+'　 Барьер '+s.p.shield+'</p>'+s.bag.map((n,i)=>btn(n+'　+'+6*i,()=>{s.gear=i;refresh();inventory()},i===s.gear)).join('')+(s.seal===1?'<p>Печать Эйры</p>':'')+'<p>Золотая рамка отмечает выбранный клинок. Бонус действует в ближнем бою.</p>')
 }
+function greyPack(){
+ const ended=s.q[1]
+ const response=ended===fence?'Плотники оставили проход на дороге. В лесу по-прежнему опасно.':
+ ended===packPeace?'Первую ночь никто не скребётся в ворота. Эр теперь вывозит кости за реку.':
+ 'За шкурами пришёл торговец. А я всё думаю, зачем звери так близко подходили к домам.'
+ const ask=()=>{s.askedOrs=true;greyPack()}
+ const pay=()=>{offer(1);refresh();greyPack()}
+ show('<article><small>ЭЙРА　/　СЕРАЯ СТАЯ</small><h2>Орс</h2><p>'+
+ (ended?response:s.askedOrs?'Каждый вечер Эр жжёт обрезки у дороги. Когда ветер с востока, звери идут на запах. Я велел ему перестать. Он только смеётся.':'Сын всю ночь считал, сколько раз волки обошли дом. На седьмом круге я дал ему свой молоток. Зря. Теперь он хочет идти со мной в лес.')+'</p>'+
+ (ended?'<b>'+ended+'</b>':(!s.askedOrs?btn('Почему они пришли именно сейчас?',ask):btn('Проверю яму у западной дороги',close))+
+ (s.gold>=12?btn('Заплатить плотникам · −12 монет',pay):'<p>На ограду нужно 12 монет.</p>')+
+ btn('Я разберусь со стаей в лесу',close))+'</article>')
+}
+function examineKiln(){
+ s.scent=true
+ const scout=standing().find(a=>a.pid===5)
+ show('<article><small>ЗАПАДНАЯ ДОРОГА</small><h2>Угольная яма</h2><p>Под коркой пепла тлеют овечьи кости. Следы лап обрываются здесь. Ни одного следа у загона.</p>'+
+ (scout?btn('Вей, помоги мне засыпать яму',()=>{quench(s,kiln,0,quest);close()}):'<p>Вей знает, как погасить угли без воды. Поищи его у западной тропы.</p>')+
+ (s.p.known.includes(1)?btn('Подготовить «Росу»',()=>{selected=1;close();preview(kiln)}):'<small>Вода погасит угли. Изучи «Росу» в разделе чар.</small>')+'</article>')
+}
+function objective(){
+ if(s.fight){
+ const foes=enemies().filter(threat)
+ return '<b>Угрозы · '+foes.length+'</b>'+foes.slice(0,3).map(u=>'<div>'+u.name+' · '+u.hp+' ♥<br><small>'+intent(s,u)+(u.stun||u.pause||u.kind==='boss'&&s.round%3===0?'':' → '+(pickTarget(u)?.name||'—'))+'</small></div>').join('')+
+ (foes.filter(u=>u.kind==='wolf').length>1?'<small>Укус с двух сторон даёт +3 урона.</small>':'')
+ }
+ if(!s.q[1]&&!s.zone&&s.p.x<9&&Math.abs(s.p.z)<10&&s.p.x>-25)return '<b>Серая стая</b><div>'+packHint(s)+'</div>'
+ if(s.decree)return '<b>Суд Эйры</b><div>'+edicts[s.decree]+'</div>'
+ if(s.fate)return '<b>Суд Эйры</b><div>Собери совет на привале в центре Эйры.</div>'
+ if(s.zone)return '<b>Второй звон</b><div>'+(s.seal===1?'Подойди к Стражу с печатью.':'Найди Безгласного в глубине склепа.')+'</div>'
+ return s.seal?'<b>Второй звон</b><div>Арка склепа стоит за восточными колоннами.</div>':'<b>Печать в соснах</b><div>Ищи синий свет в Чёрном бору к западу от Эйры.</div>'
+}
 function talk(u){
+ if(u.id===1)return greyPack()
  let i=u.id,b='',spec=recruits[i]
  if(i===4)b='Исцелиться'
- if(i===1&&!s.q[1])b=s.gold>=12?'Оплатить ограду':'Нужно 12 монет'
+
  if([0,8].includes(i)&&s.seal===1)b=i===8?'Продать печать':'Вернуть печать'
- show('<h2>'+u.name+' · '+folk[i][3]+'</h2>'+(spec?'<p>'+spec[4]+'</p>'+(s.rep< -1?'Мы слышали, что ты сделал.':btn('Взять в отряд · '+roles[spec[0]],()=>{recruit(u);close()})):'')+'<p>'+([0,8].includes(i)&&s.q[0]?s.q[0]:i===1&&s.q[1]?s.q[1]:folk[i][4])+'</p>'+(b&&b!=='Нужно 12 монет'?btn(b,()=>{offer(i);close()}):b))
+ show('<h2>'+u.name+' · '+folk[i][3]+'</h2>'+(spec?'<p>'+spec[4]+'</p>'+(s.rep< -1?'Мы слышали, что ты сделал.':btn('Взять в отряд · '+roles[spec[0]],()=>{recruit(u);close()})):'')+'<p>'+([0,8].includes(i)&&s.q[0]?s.q[0]:i===7&&s.q[1]===packPeace?'Смотритель велел мне убрать кости. Сейчас отвезу.':folk[i][4])+'</p>'+(b?btn(b,()=>{offer(i);close()}):b))
 }
 function interact(t){
  let p=s.p
@@ -1548,6 +1496,7 @@ function interact(t){
  refresh();return
  }
  if(selected!==null){preview(t);return}
+ if(!s.fight&&!s.zone&&!s.q[1]&&dist(t,kiln)<1.1&&dist(p,kiln)<3&&clearLine(p,kiln)){examineKiln();return}
  let u=s.units.filter(alive).sort((a,b)=>dist(t,a)-dist(t,b))[0]
  if(u&&dist(u,t)<.86&&dist(u,p)<3&&clearLine(p,u)){
  if(u.kind==='boss'&&s.seal===1&&u.hp){show('<h2>Безгласный</h2><p>Печать вместо крови. Пусть спящие останутся спать.</p>'+btn('Отдать печать',()=>{offer(10);close()}));return}
@@ -1596,12 +1545,15 @@ function chart(el,large=false){
  }
  }
  s.walls.filter(alive).forEach(a=>dot(a,'#aca59a',1.45))
+ if(!s.zone&&!s.q[1])dot(kiln,'#ff9944',3)
  s.units.filter(alive).forEach(a=>dot(a,hostile(a)?'#ff624a':'#d7bd77',2))
  s.loot.filter(local).forEach(a=>dot(a,'cyan',2.5));dot(gate(),'#c885ff',3)
  s.reserve.forEach(a=>dot(a,'#52ddb0',2));dot(s.p,'white',3.3)
 }
 function mini(){
+ $('objective').innerHTML=objective()
  $('region').textContent=locationName()
+ $('clock').textContent=String(Math.floor(s.time)).padStart(2,'0')+':'+String(Math.floor((s.time%1)*60+1e-6)).padStart(2,'0')
  chart($('map'))
 }
 function mapClick(e,large){
@@ -1638,7 +1590,7 @@ function refresh(){
  $('region').textContent=locationName()
  mini()
  $('cam').innerHTML=btn('Карта',atlas)+btn('↶',()=>angle-=.5)+btn('↷',()=>angle+=.5)+btn('−',()=>{zoom=Math.min(15,zoom+1);resize()})+btn('+',()=>{zoom=Math.max(4,zoom-1);resize()})
- let action=(n,i)=>btn(n,()=>{dest=null;selected=selected===i?null:i;refresh()},selected===i)
+ let action=(n,i)=>btn(n+'　'+price(recipe(i)).ap+' ОД',()=>{dest=null;selected=selected===i?null:i;refresh()},selected===i)
  $('hud').innerHTML='<div id="keys">'+action('Удар',-1)+btn('✦ Плетение',()=>forge())+(s.p.formulas||[]).map((f,i)=>action('✦ '+f.name,100+i)).join('')+s.p.known.map(i=>action(spells[i][0],i)).join('')+'</div>'+btn('Герой',inventory)+btn('Чары',book)+btn('Журнал',journal)+btn('Сохранить',()=>persist(true))+btn('Меню',start)+(s.fight?btn('Оборона',()=>{defend();selected=null;refresh()})+btn('Конец хода',()=>{end();selected=null;refresh()},true):btn('Привал',camp))
  $('feed').innerHTML=(selected!==null?'<b>'+(titleOf(selected))+' · Укажи цель</b><br>':'')+s.log.slice(0,2).join('<br>')
  if(!standing().length)show('<h1>Звон стих</h1>'+btn('Загрузить',()=>persist(false))+btn('Новый путь',start)+'<p id="msg"></p>',false)
@@ -1699,12 +1651,19 @@ function frame(now){
  for(let [a,g] of actors){animate(g,a,dt);let pose=g.userData.rig||a;g.position.set(pose.x,a.hp&&!a.pause ? .035*Math.sin(now*.004+a.x):0,pose.z);if(a===p&&dest)g.rotation.y=Math.atan2(dest.x-p.x,dest.z-p.z)}
  let day=s.zone ? .05:Math.max(.09,Math.sin((s.time-6)*Math.PI/12))
  sun.intensity=day*2.35;sky.intensity=.7+day
+ const dusk=1-Math.min(1,day*1.6)
+ sun.color.setRGB(1,.79-dusk*.42,.55-dusk*.4)
+ sky.color.setRGB(.54-dusk*.37,.78-dusk*.48,1)
+ scene.background.setRGB(.035+day*.21,.054+day*.27,.10+day*.22)
+ scene.fog.color.copy(scene.background)
+ scene.fog.near=s.zone?35:29+day*2
+ scene.fog.far=s.zone?54:44+day*10
  sun.target.position.set(p.x,0,p.z);sun.position.set(p.x-11,19,p.z+6)
  camera.position.set(p.x+19*Math.sin(angle),21,p.z+19*Math.cos(angle));camera.lookAt(p.x,0,p.z)
  rain.position.set(p.x,0,p.z);rain.visible=!s.zone&&(s.rain>0||Math.floor(s.time)%5===2)
  if(rain.visible){for(let j=1;j<1500;j+=3)drops[j]=(drops[j]+10-dt*9)%10;rainGeo.attributes.position.needsUpdate=true}
  drawMagic(now)
- portrait(dt);renderer.render(scene,camera);requestAnimationFrame(frame)
+ portrait(dt);renderer.render(scene,camera);guide();requestAnimationFrame(frame)
 }
 start();requestAnimationFrame(frame)
 
