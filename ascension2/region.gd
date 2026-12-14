@@ -5,10 +5,10 @@ const CLASSES = ["Страж","Чародей","Следопыт"]
 const LOOKS = ["Knight","Mage","Rogue"]
 const ZONES = ["Соляная пристань","Судная площадь","Чёрный бор","Склеп певчих","Затопленный хор"]
 const STOPS = {
- 0: {"market":["Лавка Норы",6,1,"building_market_green",2.8],"inn":["Ночлег",0,-5,"building_tavern_red",3.9],"captain":["Капитан",-6,1,"Barbarian",2],"trial":["На площадь",6,-5,"wall_arched",2.8],"forest":["В бор",-6,-5,"tent",2.6],"medic":["Руна",0,2,"Mage",1.9]},
- 2: {"dock":["К порту",-7,3,"tent",2.2],"hollow":["Дупло",-6,-4,"tree_single_B",3.4],"outlaw":["Беглец",0,-2,"Rogue_Hooded",2],"herb":["Лунник",5,2,"rock_single_A",1.2],"crypt":["В склеп",6,-5,"wall_arched",3.5],"camp":["Костёр",-2,3,"torch_lit",1.5]},
- 3: {"back":["К лесу",-7,3,"wall_arched",3],"urn":["Урна",-6,-4,"chest_gold",1.4],"sentinel":["Привратник",0,-3,"Knight",2.6],"seal":["Три струны",6,-4,"pillar_decorated",3.1],"bones":["Останки",4,2,"rock_single_A",1.1],"deep":["Вниз",-1,3,"wall_arched",2.3]},
- 4: {"up":["Наверх",-7,3,"wall_arched",2.5],"heart":["Регент",0,-4,"Barbarian",3.1],"prison":["Семеро",6,0,"Mage",1.7],"chain":["Лебёдка",-6,-3,"barrel_small_stack",1.6],"ferry":["Лодка",1,3,"table_long_decorated_A",1.1]}
+ 0: {"market":["Лавка Норы",6,1,"market",2.8],"inn":["Ночлег",0,-5,"Inn",4.8],"captain":["Капитан",-6,1,"Barbarian",2],"trial":["На площадь",6,-5,"wall_arched",2.8],"forest":["В бор",-6,-5,"tent",2.6],"medic":["Руна",0,2,"Scholar",2.05]},
+ 2: {"dock":["К порту",-7,3,"tent",2.2],"hollow":["Дупло",-6,-4,"tree_single_B",3.4],"outlaw":["Беглец",0,-2,"Rogue_Hooded",2],"herb":["Лунник",5,2,"herb",1.1],"crypt":["В склеп",6,-5,"wall_arched",3.5],"camp":["Костёр",-2,3,"camp",.75]},
+ 3: {"back":["К лесу",-7,3,"wall_arched",3],"urn":["Урна",-6,-4,"chest_gold",1.4],"sentinel":["Привратник",0,-3,"Knight",2.6],"seal":["Три струны",6,-4,"pillar_decorated",3.1],"bones":["Останки",4,2,"bones",.42],"deep":["Вниз",-1,3,"wall_arched",2.3]},
+ 4: {"up":["Наверх",-7,3,"wall_arched",2.5],"heart":["Регент",0,-4,"Barbarian",3.1],"prison":["Семеро",6,0,"Mage",1.7],"chain":["Лебёдка",-6,-3,"winch",1.6],"ferry":["Лодка",1,3,"boat",.83]}
 }
 var p = {"name":"Элиан","job":0,"hp":42,"max":42,"mp":4,"gold":18,"xp":0,"lv":1,"power":0,"armor":0,"pots":2,"ally":"","flags":{},"hour":9,"skill":0,"days":1}
 var area = 0
@@ -129,18 +129,8 @@ var elapsed_water=0.0
 
 func quay():
 	for side in [-1,1]:
-		var boat=Node3D.new()
-		add_child(boat)
-		boat.position=Vector3(10.95*side,0,1.0*side)
-		boat.rotation.y=side*.09
+		var boat=model("fish" if side<0 else "boat",Vector3(11.25*side,0,1.5*side),4.5 if side<0 else 1.1,side*.1)
 		skiffs.append(boat)
-		block(Vector3.ZERO,Vector3(1.45,.34,4.7),"583529",boat)
-		for edge in [-1,1]:
-			block(Vector3(.73*edge,.27,0),Vector3(.14,.5,4.65),"aa6541",boat)
-			block(Vector3(0,.27,2.25*edge),Vector3(1.45,.51,.18),"965031",boat)
-			block(Vector3(0,.36,edge),Vector3(1.42,.12,.43),"c28b56",boat)
-		block(Vector3(0,1.6,0),Vector3(.1,3.8,.1),"714b31",boat)
-		block(Vector3(.48,2.95,0),Vector3(.93,.65,.05),"bc5340",boat)
 	for i in range(72):
 		var x=sin(i*112.23)*14
 		var z=7.1+sin(i*15.1)*.84 if abs(x)<10 else cos(i*32.1)*8
@@ -204,40 +194,67 @@ func magic_arc(kind):
 	motion.tween_callback(orb.queue_free)
 
 func decor():
-	var cave = area>=3
-	block(Vector3(0,-.32,0),Vector3(44,.5,34),["153747","","213b35","1b1b2b","103345"][area])
-	for j in range(-7,7):
-		for i in range(-6,7):
-			var tint = ["664d42","","354b37","393744","2c4150"][area]
-			if area==0 and (abs(i)>5 or j>4): continue
-			if area==2 and abs(i)>1 and abs(j)>1: continue
-			if area==4 and abs(i)>4 and abs(j)>3: continue
-			block(Vector3(i*1.76,-.07,j*1.23),Vector3(1.74,.14,1.21),Color(tint).lightened(.025*posmod(i*5+j,4)).to_html())
+	if area in [0,4]:
+		ground(Vector3(0,-.19,0),Vector3(48,.2,35),"VK_Water","5ea8b5")
 	if area==0:
+		ground(Vector3(0,-.1,-2),Vector3(19.6,.2,16),"VK_Planks","cfa776")
 		quay()
-		for i in range(-5,6):
-			block(Vector3(i*1.8,.24,6.1),Vector3(.28,.92,.28),"442f27")
-			if i%2==0: model("barrel_small_stack",Vector3(i*1.8,0,5.25),1.2)
-		for i in [-2,-1,1,2]: model("building_home_B_blue",Vector3(i*5,0,-10),4.8)
-	if area==2:
-		for i in range(22):
-			var a = TAU*i/22
-			model("tree_single_A" if i%2 else "tree_single_B",Vector3(cos(a)*11,0,sin(a)*8),3.1+(i%4)*.7,a)
-		for i in range(12):
-			model("rock_single_A",Vector3(8*sin(i*3.1+1),0,-6+i),.42+.2*(i%3))
-		for i in range(8):
-			block(Vector3(5+.55*cos(i),.3,2+.55*sin(i)),Vector3(.13,.7,.13),"5fe69e")
+		for i in [-2,-1,1,2]: model(["GuardTower","Storehouse","MerchantHouse","CornerHouse"][i+2 if i<0 else i+1],Vector3(i*5,0,-10.8),5.4)
+		model("crane",Vector3(-8.1,0,-1.7),4.3,.55)
+		model("cargo",Vector3(-7.2,0,-.5),1.3)
+		model("apothecary",Vector3(8,0,-2.5),2.6,-.6)
+		for x in [-8,-5,4,8]:
+			model("crate" if x>0 else "barrel_small_stack",Vector3(x,0,5),1.1,x)
+		model("rope",Vector3(-3.7,0,5.1),.26)
+		model("winch",Vector3(6,0,4.6),1.35)
+		for x in [-9.6,9.6]:
+			for z in [-6,-2,2,6]:
+				block(Vector3(x,.23,z),Vector3(.32,.68,.32),"463734")
+	elif area==2:
+		ground(Vector3(0,-.1,0),Vector3(45,.2,35),"VK_Grass","b7c598")
+		var rng=RandomNumberGenerator.new()
+		rng.seed=417
+		for i in range(46):
+			var x=rng.randf_range(-15,15)
+			var z=rng.randf_range(-13,-7.8)
+			if i%2==0:
+				x=(1 if i%4==0 else -1)*rng.randf_range(10.3,14.4)
+				z=rng.randf_range(-8,8)
+			model(["pine","birch","tree_single_A","pine","tree_single_B"][i%5],Vector3(x,0,z),rng.randf_range(5.5,9),i)
+		for i in range(95):
+			var x=rng.randf_range(-11,11)
+			var z=rng.randf_range(-7,8)
+			if abs(x)<2.2 or abs(z)<1: continue
+			model(["grass","bush","fern","grass","rock_single_A"][i%5],Vector3(x,0,z),rng.randf_range(.27,.75),i)
+		for i in range(14):
+			model("rock_single_A",Vector3(-7+i,0,-.75+sin(i*.7)*.4),.065,i)
 		light_at(Vector3(5,1.2,2),"55ffbe")
-	if cave:
-		for i in range(-3,4):
-			model("wall",Vector3(3.2*i,0,-8),4)
-			model("banner_blue",Vector3(3.2*i,0,-7.3),2.6)
+		light_at(Vector3(-2,1.4,3),"ff8831")
+		model("cart",Vector3(-7.4,0,-1.3),2.5,.4)
+	else:
+		if area==3:
+			ground(Vector3(0,-.1,0),Vector3(38,.2,28),"VKI_DungeonFlag","ae9c8b")
+		else:
+			ground(Vector3(0,-.1,0),Vector3(16,.2,11),"VKI_Flagstone","9fb8d1")
+			ground(Vector3(0,-.11,-6.8),Vector3(7,.2,2.7),"VKI_Flagstone")
+		for i in range(-4,5):
+			model("wall" if area==3 else "arcade",Vector3(3.2*i,0,-8),3.7)
 		for x in [-9,9,-3,3]:
-			model("pillar_decorated",Vector3(x,0,-5.7),3.8)
-			light_at(Vector3(x,2,-4.8),"4ac7ed")
-	for x in [-3.6,3.6]:
-		model("torch_lit",Vector3(x,0,1.3),1.7)
-		light_at(Vector3(x,1.8,1.3),"ff9350" if area!=4 else "60eaff")
+			model("pillar_decorated" if area==3 else "dwarf",Vector3(x,0,-5.7),4.2)
+			light_at(Vector3(x,2,-4.8),"ffa254" if area==3 else "4ac7ed")
+		for side in [-1,1]:
+			model("statue" if area==3 else "king",Vector3(side*9.5,0,-1),4.6,-side*.7)
+			for j in range(4):
+				model("coffin" if area==3 else "spires",Vector3(side*(10+j*.6),0,j*1.95),1.2 if area==3 else 2.4,side*1.57)
+				model("candles",Vector3(side*(2+j*1.6),0,-3.3),.56)
+				if area==3: model("grave",Vector3(side*(3+j*1.5),0,5.8),1.3)
+		if area==4:
+			model("shrine",Vector3(0,0,-6.3),3.2)
+			model("boat",Vector3(-4,0,6.6),1,.8)
+	if area!=2:
+		for x in [-3.6,3.6]:
+			model("lamp" if area==0 else "torch_lit",Vector3(x,0,1.3),2.25 if area==0 else 1.65)
+			light_at(Vector3(x,1.8,1.3),"ff9350" if area!=4 else "60eaff")
 
 func enter(n):
 	area=n
@@ -258,11 +275,12 @@ func enter(n):
 	locations=trial_spots if n==1 else STOPS[n]
 	tags=town_tags.duplicate() if n==1 else {}
 	var before=get_children()
+	storm_light.light_color=Color(["ffe0ad","b0c9ff","fff0bb","efcfaa","9acbff"][n])
 	if n!=1:
 		decor()
 		for id in locations:
 			var r=locations[id]
-			var who=model(r[3],Vector3(r[1],0,r[2]),r[4])
+			var who=model(r[3],Vector3(r[1],0,r[2]),r[4],PI if id in ["market","inn"] else 0.0)
 			people[id]=who
 			if (id=="outlaw" and has("book")) or (id=="heart" and has("heart")) or (id=="herb" and has("flower")) or (id=="prison" and has("kids")): who.hide()
 			var b=button(r[0],approach.bind(id),true)
