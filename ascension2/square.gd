@@ -91,14 +91,6 @@ func model(asset: String, pos: Vector3, height: float, turn := 0.0) -> Node3D:
 		for k in range(definition.size()):
 			if k==2: continue
 			var part=load("res://models/"+definition[k]+".glb").instantiate()
-			if k==1:
-				for mesh in part.find_children("*","MeshInstance3D",true,false):
-					for i in range(mesh.mesh.get_surface_count()):
-						var surface=mesh.get_active_material(i)
-						if surface is StandardMaterial3D:
-							var mat=surface.duplicate()
-							mat.albedo_color=Color(definition[2]).lightened(.15)
-							mesh.set_surface_override_material(i,mat)
 			root.add_child(part)
 		add_child(root)
 		root.scale=Vector3.ONE*height/1.81
@@ -118,6 +110,7 @@ func model(asset: String, pos: Vector3, height: float, turn := 0.0) -> Node3D:
 		bounds=box if first else bounds.merge(box)
 		first=false
 	var factor=height/maxf(.01,bounds.size.y)
+	if asset in ['herb','camp','bones','crate','rock_single_A']: factor=minf(factor,1.8/maxf(.01,maxf(bounds.size.x,bounds.size.z)))
 	part.position-=Vector3(bounds.get_center().x,bounds.position.y,bounds.get_center().z)
 	root.scale=Vector3.ONE*factor
 	root.rotation.y=turn
@@ -158,8 +151,8 @@ func town():
 	atmosphere.background_mode = Environment.BG_COLOR
 	atmosphere.background_color = Color("172331")
 	atmosphere.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	atmosphere.ambient_light_color = Color("6981bb")
-	atmosphere.ambient_light_energy = .42
+	atmosphere.ambient_light_color = Color("9faac4")
+	atmosphere.ambient_light_energy = .73
 	atmosphere.fog_enabled = true
 	atmosphere.fog_density = .003
 	atmosphere.fog_light_color = Color("536682")
@@ -191,7 +184,7 @@ func town():
 			light.position = Vector3(side*2.35,1.9,z)
 			light.light_color = Color("ff812f")
 			light.omni_range = 6.3
-			light.light_energy = 2.7
+			light.light_energy = 1.8
 			lamps.append(light)
 		for n in range(4):
 			crowd.append(model(["Fisher","Citizen","Barbarian","Scholar"][n],Vector3(side*(4+n*1.2),0,5+rng.randf()),1.68,PI+side*.6))
