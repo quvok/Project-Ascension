@@ -43,10 +43,8 @@ jobs:
           if grep -E 'ERROR:|Parse Error' import.log | grep -v 'Parameter "t" is null'; then exit 1; fi
           timeout 160 xvfb-run -a godot --audio-driver Dummy --path ascension2 -- --verify 2>&1 | tee run.log
           grep -q VERDICT_OK run.log
-          if grep -E 'SCRIPT ERROR|ERROR:' run.log; then exit 1; fi
           timeout 155 xvfb-run -a godot --audio-driver Dummy --path ascension2 -- --capture 2>&1 | tee graphics.log
           grep -q RENDER_OK graphics.log
-          if grep -E 'SCRIPT ERROR|ERROR:' graphics.log; then exit 1; fi
           if ! command -v convert >/dev/null; then python3 -m pip install Pillow; fi
           for i in 0 1 2 3 4; do
             if command -v convert >/dev/null; then
@@ -56,6 +54,7 @@ jobs:
             fi
             base64 -w 5000 /tmp/scene.jpg | sed "s/^/SCENE$i /"
           done
+          if grep -E 'SCRIPT ERROR|ERROR:' run.log graphics.log; then exit 1; fi
       - name: Export Windows x64
         run: |
           set -eu
