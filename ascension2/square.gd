@@ -8,7 +8,7 @@ var note := Label.new()
 var dialog := PanelContainer.new()
 var column := VBoxContainer.new()
 var hero: Node3D
-var player_anim: AnimationPlayer
+var whisper := Label.new()
 var goal := Vector3(0,0,3.8)
 var target := ""
 var lamps := []
@@ -28,6 +28,44 @@ var locations := {
 	"bell":["Колокол",-6.1,-5.7,""],
 	"arch":["Ворота",5.5,-5.8,"wall_arched"]
 }
+
+var crowd: Array[Node3D] = []
+var rumors := [
+	"«Лена боялась темноты. Почему её отец стоит и молчит?»",
+	"«У судьи на перстне трещина. Проверь оттиск в архиве».",
+	"«Не поднимай голову, когда звонит. Они считают лица».",
+	"«Звонарь забил бы клин в колесо, да руки дрожат»."
+]
+var seen := -1
+var next_whisper := 0.0
+
+func murmurs(dt):
+	if story.outcome != "":
+		return
+	next_whisper -= dt
+	if next_whisper <= 0.0:
+		next_whisper = 13.0
+		seen = (seen + 1) % rumors.size()
+		var speaker = crowd[(seen*3)%crowd.size()]
+		var t = create_tween()
+		t.tween_property(speaker,"rotation:y",speaker.rotation.y+.4,.5)
+		t.tween_property(speaker,"rotation:y",speaker.rotation.y,.8)
+		whisper.text = rumors[seen]
+		whisper.modulate.a = 1
+		create_tween().tween_property(whisper,"modulate:a",0.0,2.0).set_delay(6.0)
+
+func reaction():
+	whisper.text = ""
+	for n in range(crowd.size()):
+		var who = crowd[n]
+		var to = who.position
+		var forward = story.outcome in ["free","mercy"]
+		to.z += (-1.6 if forward else .65) + .13 * (n%3)
+		to.x *= .84 if forward else 1.09
+		var tween = create_tween()
+		tween.tween_interval(.08*n)
+		tween.tween_property(who,"position",to,.85).set_trans(Tween.TRANS_SINE)
+		tween.tween_property(who,"rotation:y",PI if forward else (PI/2 if n<4 else -PI/2),.45)
 
 func block(pos: Vector3, size: Vector3, tint: String, parent: Node3D = self):
 	var item = MeshInstance3D.new()
@@ -62,7 +100,7 @@ func animate(who, prefix):
 	if not ap is AnimationPlayer:
 		return
 	for clip in ap.get_animation_list():
-		if prefix.to_lower() in clip.to_lower():
+		if clip.to_lower().begins_with(prefix.to_lower()):
 			if ap.current_animation != clip:
 				ap.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
 				ap.play(clip,.16)
@@ -74,10 +112,10 @@ func town():
 	atmosphere.background_mode = Environment.BG_COLOR
 	atmosphere.background_color = Color("172331")
 	atmosphere.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	atmosphere.ambient_light_color = Color("91abce")
-	atmosphere.ambient_light_energy = .66
+	atmosphere.ambient_light_color = Color("6981bb")
+	atmosphere.ambient_light_energy = .42
 	atmosphere.fog_enabled = true
-	atmosphere.fog_density = .009
+	atmosphere.fog_density = .003
 	atmosphere.fog_light_color = Color("536682")
 	env.environment = atmosphere
 	add_child(env)
@@ -87,9 +125,9 @@ func town():
 	storm_light.shadow_enabled = true
 	add_child(camera)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = 14.6
+	camera.size = 15.7
 	camera.position = Vector3(2,18,21)
-	camera.look_at(Vector3(0,0,-.8))
+	camera.look_at(Vector3(0,0,-1.25))
 	block(Vector3(0,-.22,0),Vector3(45,.3,36),"242730")
 	var rng = RandomNumberGenerator.new()
 	rng.seed = 123
@@ -98,21 +136,22 @@ func town():
 			var col = ["444855","50525b","53505a","3f4651"][rng.randi_range(0,3)]
 			block(Vector3(i*1.35+(j%2)*.66,-.06,j*.89),Vector3(1.33,.12,.87),col)
 	for i in range(-2,3):
-		model(["building_home_A_red","building_blacksmith_red","building_church_blue","building_home_B_blue","building_tavern_red"][i+2],Vector3(i*6,0,-11),7 if i==0 else 4.5)
+		model(["building_home_A_red","building_blacksmith_red","building_church_blue","building_home_B_blue","building_tavern_red"][i+2],Vector3(i*6,0,-13),7 if i==0 else 4.5)
 	for side in [-1,1]:
 		for z in [-6,-2,2,6]:
 			model("tree_single_A",Vector3(10.7*side,0,z),rng.randf_range(3.2,5.3))
 		for z in [-3.6,3.3]:
-			model("torch_lit",Vector3(side*2.35,0,z),1.85)
+			var torch = model("torch_lit",Vector3(side*2.35,0,z),1.85)
+			lamps.append(torch)
 			var light = OmniLight3D.new()
 			add_child(light)
 			light.position = Vector3(side*2.35,1.9,z)
-			light.light_color = Color("ff9c4a")
+			light.light_color = Color("ff812f")
 			light.omni_range = 6.3
-			light.light_energy = 4
+			light.light_energy = 2.7
 			lamps.append(light)
 		for n in range(4):
-			model(["Rogue","Barbarian","Knight","Rogue_Hooded"][n],Vector3(side*(4+n*1.2),0,5+rng.randf()),1.68,PI+side*.6)
+			crowd.append(model(["Rogue","Barbarian","Knight","Rogue_Hooded"][n],Vector3(side*(4+n*1.2),0,5+rng.randf()),1.68,PI+side*.6))
 		model("banner_blue",Vector3(side*2,0,-5),3.6)
 		model("pillar_decorated",Vector3(side*2,0,-5.5),4)
 	block(Vector3(0,.15,-2.1),Vector3(4,.3,3.4),"392523")
@@ -144,7 +183,7 @@ func town():
 				gong.add_child(drum)
 				drum.position.y = -.25-i*.21
 			continue
-		people[id] = model(record[3],pos,3.6 if id=="arch" else (1.1 if id=="ledger" else 1.94),-.15*signf(pos.x))
+		people[id] = model(record[3],pos,2.65 if id=="arch" else (1.1 if id=="ledger" else 1.94),-.15*signf(pos.x))
 	hero = model("Rogue",goal,1.91,PI)
 	add_child(audio)
 	var sound = AudioStreamWAV.new()
@@ -205,18 +244,26 @@ func hud():
 		label.add_theme_color_override("font_color",Color("ffdfaa"))
 		label.add_theme_font_size_override("font_size",19)
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar.position = Vector2(365,16)
-	bar.size.x = 710
+	bar.position = Vector2(425,16)
+	bar.size.x = 590
 	note.position = Vector2(120,739)
 	note.size.x = 1200
 	for id in locations:
 		var record = locations[id]
 		var b = button(record[0],approach.bind(id),true)
 		ui.add_child(b)
-		var p = camera.unproject_position(Vector3(record[1],3.7 if id in ["bell","arch"] else 2.5,record[2]))
+		var p = camera.unproject_position(Vector3(record[1],3.7 if id in ["bell","arch"] else (3.25 if id=="mage" else 2.65),record[2]))
 		b.reset_size()
 		b.position = p-b.size*.5
+		b.position.y = maxf(83,b.position.y)
 		tags[id] = b
+	ui.add_child(whisper)
+	whisper.position = Vector2(220,686)
+	whisper.size.x = 1000
+	whisper.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	whisper.add_theme_font_size_override("font_size",19)
+	whisper.add_theme_constant_override("outline_size",6)
+	whisper.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var journal = button("Дневник   J",diary,true)
 	ui.add_child(journal)
 	journal.position = Vector2(32,26)
@@ -309,6 +356,7 @@ func update_world():
 	if story.outcome == old_outcome:
 		return
 	old_outcome = story.outcome
+	reaction()
 	audio.play()
 	flash = .75
 	var mage = people["mage"]
@@ -339,6 +387,7 @@ func _unhandled_input(event):
 func _process(dt):
 	if dialog.visible:
 		return
+	murmurs(dt)
 	var before = ceili(story.seconds/60)
 	story.elapse(dt)
 	if before!=ceili(story.seconds/60):
@@ -346,10 +395,10 @@ func _process(dt):
 		flash = .4
 	update_world()
 	flash = maxf(0,flash-dt)
-	storm_light.light_energy = .95+flash*3
+	storm_light.light_energy = .56+flash*3
 	gong.rotation.z = sin(Time.get_ticks_msec()*.008)*(.025+flash)
 	var time = ceili(story.seconds)
-	bar.text = ("ДО КАЗНИ    %02d:%02d" % [time/60,time%60] if story.outcome=="" else "ЭЙРА    /    К ВОРОТАМ")+"       ✦  %d искр       ◈  %d монет" % [story.mana,story.coins]
+	bar.text = ("ДО КАЗНИ    %02d:%02d" % [time/60,time%60] if story.outcome=="" else "ЭЙРА    /    К ВОРОТАМ")+"       Искры   %d       Монеты   %d" % [story.mana,story.coins]
 	var here = Vector3(hero.position.x,0,hero.position.z)
 	if here.distance_to(goal)>.04:
 		var next = here.move_toward(goal,dt*4.6)
@@ -381,12 +430,32 @@ func _ready():
 			if story.ending=="":
 				get_tree().quit(1)
 				return
+		story = Story.new()
+		if story.act("judge","clear") or story.act("mage","release"):
+			get_tree().quit(1)
+			return
+		story.elapse(175)
+		story.act("ledger","read")
+		if story.outcome!="dead" or story.act("judge","pay"):
+			get_tree().quit(1)
+			return
+		audio.stop()
+		await get_tree().process_frame
 		print("VERDICT_OK")
 		get_tree().quit()
 	elif "--capture" in OS.get_cmdline_user_args():
 		begin()
 		await get_tree().create_timer(.6).timeout
 		var img = get_viewport().get_texture().get_image()
+		if not hero.find_child("*AnimationPlayer*",true,false):
+			get_tree().quit(1)
+			return
 		if img.save_png("/tmp/square.png")==OK and img.get_width()>800:
+			approach("judge")
+			for frame in range(150):
+				_process(.03)
+			if not dialog.visible or target!="":
+				get_tree().quit(1)
+				return
 			print("RENDER_OK")
 		get_tree().quit()
