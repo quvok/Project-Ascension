@@ -14,16 +14,18 @@ def files(pack):
     resp=session.post(site+'/download_url',data={'csrf_token':token},headers={'Referer':site},timeout=30)
     resp.raise_for_status()
     link=resp.json()['url']
-    page=parse(session.get(link,timeout=25))
-    for a in page.select('a.download_btn[data-upload_id]'):
-        name=a.parent.get_text(' ',strip=True)
-        if 'MedievalVillageKit_Godot_0.3.0' not in name and '[Standard]' not in name: continue
+    page=parse(session.get(link,timeout=25)) if False else None
+    if link:
         from playwright.sync_api import sync_playwright
         with sync_playwright() as pw:
             browser=pw.chromium.launch(executable_path='/usr/bin/google-chrome')
             tab=browser.new_page(accept_downloads=True)
+            page=parse(session.get(link,timeout=25))
+            for ck in session.cookies:
+                tab.context.add_cookies([dict(name=ck.name,value=ck.value,domain=ck.domain,path=ck.path)])
+            tab.route(link,lambda route:route.fulfill(status=200,content_type='text/html',body=str(page)))
             tab.goto(link,wait_until='load')
-            if not tab.locator('a.download_btn').count(): raise RuntimeError(tab.title())
+            a=next(x for x in page.select('a.download_btn[data-upload_id]') if 'MedievalVillageKit_Godot_0.3.0' in x.parent.get_text() or '[Standard]' in x.parent.get_text())
             tab.wait_for_timeout(1200)
             with tab.expect_download(timeout=25000) as event:
                 tab.locator('a.download_btn[data-upload_id="'+a['data-upload_id']+'"]').first.evaluate('a=>a.click()')
@@ -46,6 +48,9 @@ def scan(i):
         z=obtain(i)
         print('PACK',i,len(z.namelist()))
         if i==0:
+            t=z.read('MedievalVillageKit_Godot/kit/structures/Inn.tscn').decode()
+            print('ITEM',t[t.index('[node'):t.index('[node')+850].replace('\n',' '))
+            print('ITEM',z.read('MedievalVillageKit_Godot/kit/materials/M_VK_Leaves.tres')[:650].decode().replace('\n',' '))
             print('ITEM',z.read('MedievalVillageKit_Godot/kit/structures/Inn.tscn')[:600].decode().replace('\n',' '))
             print('ITEM',str(doc(z,next(n for n in z.namelist() if n.endswith('Tree_Oak_A.glb')))['materials'])[:550])
         for p in z.namelist():
