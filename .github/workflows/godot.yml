@@ -1,7 +1,7 @@
 name: Build Ascension II
 on:
   push:
-    branches: [ascension/godot-prologue, main]
+    branches: [ascension/riverlands, main]
     paths: ['ascension2/**', 'tools/models.py', '.github/workflows/godot.yml']
   workflow_dispatch:
 permissions:
@@ -61,9 +61,9 @@ jobs:
           test -s build/Ascension.pck
           cp ascension2/models/credits.json build/
           cp ascension2/README.md build/
-          cp /tmp/square.png build/
+          cp /tmp/area*.png build/
       - uses: actions/upload-artifact@v4
         with:
-          name: Ascension-II-Windows-x64
+          name: Ascension-Riverlands-Windows-x64
           path: build/
           retention-days: 30
