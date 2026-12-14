@@ -2,6 +2,8 @@ name: Publish Project Ascension
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -10,24 +12,23 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - uses: actions/configure-pages@v5
+        if: github.ref == 'refs/heads/main'
       - name: Prepare game
         run: |
           test -s index.html
           mkdir -p _site
+          cp -r game _site/
           python3 tools/models.py
           npm pack three@0.170.0 --ignore-scripts --silent
           tar -xzf three-0.170.0.tgz package/build/three.module.js package/LICENSE package/examples/jsm/loaders/GLTFLoader.js package/examples/jsm/utils/BufferGeometryUtils.js package/examples/jsm/utils/SkeletonUtils.js
@@ -164,6 +165,27 @@ jobs:
           }
           if(dist(s.p,goal)>.01)throw Error('Incomplete house detour')
           if(!props.every(([key])=>assets[key]))throw Error('Unloaded scenery model')
+          s=fresh()
+          selected=null
+          close()
+          talk(s.units[1])
+          buttonWith('#panel button','Почему').click()
+          if(!s.askedOrs)throw Error('Missing lead')
+          close()
+          Object.assign(s.p,{x:-7,z:3})
+          interact(kiln)
+          buttonWith('#panel button','Подготовить').click()
+          if(s.q[1]||!$('prediction').textContent.includes(packPeace))throw Error('Kiln preview mutated world or omitted outcome')
+          $('applyCast').click()
+          frame(500)
+          if(s.q[1]!==packPeace||s.gold!==24||enemies().some(u=>u.kind==='wolf'))throw Error('Truce failed')
+          s=fresh()
+          close()
+          talk(s.units[1])
+          buttonWith('#panel button','Заплатить').click()
+          close()
+          frame(550)
+          if(s.gold!==6||!blocked({x:-6,z:2}))throw Error('Fence purchase failed')
           document.body.dataset.smoke='passed'
           """
           Path('_site/check.html').write_text(page.replace('start();requestAnimationFrame(frame)','start();'+script))
@@ -185,8 +207,39 @@ jobs:
           } finally {await browser.close()}
           JS
           rm _site/check.html
+      - name: Package a local preview
+        if: github.event_name == 'pull_request'
+        run: |
+          cat > _site/start.py <<'PY'
+          from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+          from pathlib import Path
+          from functools import partial
+          import webbrowser
+          root = Path(__file__).resolve().parent
+          handler = partial(SimpleHTTPRequestHandler, directory=str(root))
+          with ThreadingHTTPServer(("127.0.0.1", 8173), handler) as server:
+              url = "http://127.0.0.1:8173/"
+              print(url, flush=True)
+              webbrowser.open(url)
+              server.serve_forever()
+          PY
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request'
+        with:
+          name: Ascension-Eira
+          path: _site/
+          retention-days: 30
       - uses: actions/upload-pages-artifact@v4
+        if: github.ref == 'refs/heads/main'
         with:
           path: _site
+  publish:
+    needs: deploy
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v4
