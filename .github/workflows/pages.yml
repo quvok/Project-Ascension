@@ -207,6 +207,28 @@ jobs:
           } finally {await browser.close()}
           JS
           rm _site/check.html
+      - name: Package a local preview
+        if: github.event_name == 'pull_request'
+        run: |
+          cat > _site/start.py <<'PY'
+          from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+          from pathlib import Path
+          from functools import partial
+          import webbrowser
+          root = Path(__file__).resolve().parent
+          handler = partial(SimpleHTTPRequestHandler, directory=str(root))
+          with ThreadingHTTPServer(("127.0.0.1", 8173), handler) as server:
+              url = "http://127.0.0.1:8173/"
+              print(url, flush=True)
+              webbrowser.open(url)
+              server.serve_forever()
+          PY
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request'
+        with:
+          name: Ascension-Eira
+          path: _site/
+          retention-days: 30
       - uses: actions/upload-pages-artifact@v4
         if: github.ref == 'refs/heads/main'
         with:
