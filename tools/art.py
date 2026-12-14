@@ -23,20 +23,35 @@ def files(pack):
             browser=pw.chromium.launch(executable_path='/usr/bin/google-chrome')
             tab=browser.new_page(accept_downloads=True)
             tab.goto(link,wait_until='load')
-            print("PROBE",pack,tab.title()[:50],tab.locator('a.download_btn').count())
+            if not tab.locator('a.download_btn').count(): raise RuntimeError(tab.title())
             tab.wait_for_timeout(1200)
             with tab.expect_download(timeout=25000) as event:
                 tab.locator('a.download_btn[data-upload_id="'+a['data-upload_id']+'"]').first.evaluate('a=>a.click()')
-            path='pack'+str(packs.index(pack))+'.zip'
+            path='art-cache/pack'+str(packs.index(pack))+'.zip'
             event.value.save_as(path)
             browser.close()
             return zipfile.ZipFile(path)
-def run(i):
-    try:
-        z=files(packs[i])
-        paths=[p for p in z.namelist() if p.lower().endswith(('.glb','.gltf','.fbx','.png','.tscn','.res','.tres')) and not '__MACOSX' in p]
-        print('PACK',i,len(paths),paths[:3])
-        for path in paths: print('ENTRY'+str(i),path)
-    except Exception as e: print('INFO',i,type(e).__name__,str(e).split(':')[0][:35],getattr(getattr(e,'response',None),'status_code',None),e.__traceback__.tb_next.tb_lineno if e.__traceback__.tb_next else e.__traceback__.tb_lineno)
+import time, pathlib, json, struct
 from concurrent.futures import ThreadPoolExecutor
-with ThreadPoolExecutor(3) as pool: list(pool.map(run,range(5)))
+def obtain(i):
+    path='art-cache/pack%d.zip'%i
+    if zipfile.is_zipfile(path): return zipfile.ZipFile(path)
+    return files(packs[i])
+def doc(z,p):
+    data=z.read(p)
+    if data[:4]==b'glTF': data=data[20:20+struct.unpack_from('<I',data,12)[0]]
+    return json.loads(data)
+def scan(i):
+    try:
+        z=obtain(i)
+        print('PACK',i,len(z.namelist()))
+        for p in z.namelist():
+            if '__MACOSX' in p: continue
+            if i in (0,2,3,4) and (p.endswith(('Tree_Oak_A.glb','Boat_Fishing.glb','Male_Ranger.gltf','UAL1_Standard.glb','Male_Regular.gltf','Male_Regular.glb','MarketStall.glb'))):
+                d=doc(z,p)
+                print('DATA',i,p,[m.get('name') for m in d.get('meshes',[])][:16], [m.get('name') for m in d.get('materials',[])][:8],[m.get('uri','')[:50] for m in d.get('images',[])][:6], [m.get('name') for m in d.get('nodes',[])][:10],[m.get('name') for m in d.get('animations',[])][:60])
+            if i==3 and p.endswith(('.gltf','.glb')): print("FILE",p)
+    except Exception as e: print('INFO',i,type(e).__name__)
+if __name__=='__main__':
+    os.makedirs('art-cache',exist_ok=True)
+    with ThreadPoolExecutor(2) as pool: list(pool.map(scan,[0,3,2,4]))
