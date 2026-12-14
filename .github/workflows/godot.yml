@@ -41,13 +41,15 @@ jobs:
           timeout 75 xvfb-run -a godot --audio-driver Dummy --path ascension2 -- --capture 2>&1 | tee graphics.log
           grep -q RENDER_OK graphics.log
           if grep -E 'SCRIPT ERROR|ERROR:' graphics.log; then exit 1; fi
-          if command -v convert >/dev/null; then
-            convert /tmp/square.png -resize 800x -quality 76 /tmp/scene.jpg
-          else
-            python3 -m pip install Pillow
-            python3 -c "from PIL import Image; Image.open('/tmp/square.png').convert('RGB').resize((800,450)).save('/tmp/scene.jpg')"
-          fi
-          base64 -w 5000 /tmp/scene.jpg | sed 's/^/SCENEJPEG /'
+          if ! command -v convert >/dev/null; then python3 -m pip install Pillow; fi
+          for i in 0 1 2 3 4; do
+            if command -v convert >/dev/null; then
+              convert /tmp/area$i.png -resize 800x -quality 83 /tmp/scene.jpg
+            else
+              python3 -c "from PIL import Image; Image.open('/tmp/area$i.png').convert('RGB').resize((800,450)).save('/tmp/scene.jpg',quality=83)"
+            fi
+            base64 -w 5000 /tmp/scene.jpg | sed "s/^/SCENE$i /"
+          done
       - name: Export Windows x64
         run: |
           set -eu
