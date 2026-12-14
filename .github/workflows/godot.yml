@@ -41,7 +41,7 @@ jobs:
           godot --headless --path ascension2 --import 2>&1 | tee import.log
           # Dummy renderer does not supply texture thumbnails. Validate textures in the live GL pass.
           if grep -E 'ERROR:|Parse Error' import.log | grep -v 'Parameter "t" is null'; then exit 1; fi
-          timeout 75 godot --headless --path ascension2 -- --verify 2>&1 | tee run.log
+          timeout 160 xvfb-run -a godot --audio-driver Dummy --path ascension2 -- --verify 2>&1 | tee run.log
           grep -q VERDICT_OK run.log
           if grep -E 'SCRIPT ERROR|ERROR:' run.log; then exit 1; fi
           timeout 155 xvfb-run -a godot --audio-driver Dummy --path ascension2 -- --capture 2>&1 | tee graphics.log
