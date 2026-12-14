@@ -79,8 +79,8 @@ func block(pos: Vector3, size: Vector3, tint: String, parent: Node3D = self):
 	return item
 
 const CAST={
-	"Knight":["man","ranger","ad4541"],"Rogue":["man","ranger","49ad86"],
-	"Mage":["woman","huntress","8274dc"],"Barbarian":["man","villager","d59a50","hair"],
+	"Knight":["man","warden","ad4541"],"Rogue":["man","ranger","49ad86"],
+	"Mage":["woman","mystic","8274dc"],"Barbarian":["man","villager","d59a50","hair"],
 	"Rogue_Hooded":["woman","huntress","7dadaa"],"Citizen":["woman","weaver","af724c","locks"],
 	"Fisher":["man","villager","668bbd","hair"],"Scholar":["woman","weaver","ac6395","locks"]
 }
@@ -152,7 +152,7 @@ func town():
 	atmosphere.background_color = Color("172331")
 	atmosphere.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	atmosphere.ambient_light_color = Color("9faac4")
-	atmosphere.ambient_light_energy = .73
+	atmosphere.ambient_light_energy = .61
 	atmosphere.fog_enabled = true
 	atmosphere.fog_density = .003
 	atmosphere.fog_light_color = Color("536682")
@@ -171,6 +171,9 @@ func town():
 	var rng = RandomNumberGenerator.new()
 	rng.seed=123
 	ground(Vector3(0,-.08,0),Vector3(42,.16,32),"VK_Cobble","c1c4cf")
+	for side in [-1,1]:
+		model("stall",Vector3(side*8,0,-4.4),2.6,.6*side)
+		model("cart",Vector3(side*8.6,0,3.8),2.1,-.33*side)
 	for i in range(-2,3):
 		model(["Storehouse","CornerHouse","Chapel","MerchantHouse","GuardTower"][i+2],Vector3(i*6,0,-12),7 if i==0 else 5.3)
 	for side in [-1,1]:
@@ -188,8 +191,8 @@ func town():
 			lamps.append(light)
 		for n in range(4):
 			crowd.append(model(["Fisher","Citizen","Barbarian","Scholar"][n],Vector3(side*(4+n*1.2),0,5+rng.randf()),1.68,PI+side*.6))
-		model("banner_blue",Vector3(side*2,0,-5),3.6)
-		model("pillar_decorated",Vector3(side*2,0,-5.5),4)
+		model("banner_blue",Vector3(side*3.1,0,-4.9),3.5)
+		model("pillar_decorated",Vector3(side*2,0,-5.5),3.7)
 	block(Vector3(0,.15,-2.1),Vector3(4,.3,3.4),"392523")
 	for i in range(-5,6):
 		block(Vector3(i*.36,.32,-2.1),Vector3(.34,.08,3.4),"694333")
