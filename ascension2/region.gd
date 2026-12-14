@@ -827,9 +827,14 @@ func capture():
 		print("CAPTURE ",i)
 		for actor in [hero,people["judge"],people["guard"],people["mage"]]:
 			var players=actor.get_meta("players",[])
+			print("LAYERS ",players.size())
 			if players.size()<2: return fail_check()
 			for ap in players:
-				if not ap.has_animation("Walking") or not ap.has_animation("Idle_Loop"): return fail_check()
+				print("TRACKS ",ap.get_animation_list())
+				animate(actor,"Walking")
+				if not ap.current_animation.to_lower().begins_with("walk"): return fail_check()
+				animate(actor,"Idle")
+				if not ap.current_animation.to_lower().begins_with("idle"): return fail_check()
 		var image=get_viewport().get_texture().get_image()
 		if image.save_png("/tmp/area%d.png"%i)!=OK: return fail_check()
 		if i==0: image.save_png("/tmp/square.png")
