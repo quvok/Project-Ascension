@@ -43,23 +43,10 @@ def doc(z,p):
     data=z.read(p)
     if data[:4]==b'glTF': data=data[20:20+struct.unpack_from('<I',data,12)[0]]
     return json.loads(data)
-def scan(i):
-    try:
-        z=obtain(i)
-        print('PACK',i,len(z.namelist()))
-        if i==0:
-            t=z.read('MedievalVillageKit_Godot/kit/structures/Inn.tscn').decode()
-            print('ITEM',t[t.index('[node'):t.index('[node')+850].replace('\n',' '))
-            print('ITEM',z.read('MedievalVillageKit_Godot/kit/materials/M_VK_Leaves.tres')[:650].decode().replace('\n',' '))
-            print('ITEM',z.read('MedievalVillageKit_Godot/kit/structures/Inn.tscn')[:600].decode().replace('\n',' '))
-            print('ITEM',str(doc(z,next(n for n in z.namelist() if n.endswith('Tree_Oak_A.glb')))['materials'])[:550])
-        for p in z.namelist():
-            if '__MACOSX' in p: continue
-            if i in (2,3,4) and (p.endswith(('Tree_Oak_A.glb','Boat_Fishing.glb','Male_Ranger.gltf','UAL1_Standard.glb','Male_Regular.gltf','Male_Regular.glb','MarketStall.glb'))):
-                d=doc(z,p)
-                print('DATA',i,p,[m.get('name') for m in d.get('meshes',[])][:16], [m.get('name') for m in d.get('materials',[])][:8],[m.get('uri','')[:50] for m in d.get('images',[])][:6], [m.get('name') for m in d.get('nodes',[])][:10],[m.get('name') for m in d.get('animations',[])][:60])
-            if i==3 and p.endswith(('.gltf','.glb')): print("FILE",p)
-    except Exception as e: print('INFO',i,type(e).__name__)
-if __name__=='__main__':
-    os.makedirs('art-cache',exist_ok=True)
-    with ThreadPoolExecutor(2) as pool: list(pool.map(scan,[0,4,2,3]))
+for i in [3,2,4,0]:
+    z=obtain(i)
+    for p in z.namelist():
+        if p.endswith(('Superhero_Male_FullBody.gltf','Male_Ranger.gltf','Male_Peasant.gltf','UAL1_Standard.glb','Hair_Buzzed.gltf','Tree_Oak_A.glb')) and '/Legacy/' not in p:
+            d=doc(z,p)
+            print("ITEM",p,[n.get('name') for n in d.get('meshes',[])],[(a['name'],a.get('translation'),a.get('scale')) for a in d['nodes'] if 'mesh' in a or a.get('name') in ['Head','pelvis','root']][:6], [a.get('uri','') for a in d.get('images',[])][:5])
+            print('ITEM',[(a.get('min'),a.get('max')) for a in d['accessors'] if a['type']=='VEC3' and 'min' in a][:3],list(d['meshes'][0]['primitives'][0]['attributes']))
