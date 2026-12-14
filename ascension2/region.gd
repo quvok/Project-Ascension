@@ -6,9 +6,9 @@ const LOOKS = ["Knight","Mage","Rogue"]
 const ZONES = ["Соляная пристань","Судная площадь","Чёрный бор","Склеп певчих","Затопленный хор"]
 const STOPS = {
  0: {"market":["Лавка Норы",6,1,"market",2.8],"inn":["Ночлег",0,-5,"Inn",4.8],"captain":["Капитан",-6,1,"Barbarian",2],"trial":["На площадь",6,-5,"wall_arched",2.8],"forest":["В бор",-6,-5,"tent",2.6],"medic":["Руна",0,2,"Scholar",2.05]},
- 2: {"dock":["К порту",-7,3,"tent",2.2],"hollow":["Дупло",-6,-4,"tree_single_B",3.4],"outlaw":["Беглец",0,-2,"Rogue_Hooded",2],"herb":["Лунник",5,2,"herb",1.1],"crypt":["В склеп",6,-5,"wall_arched",3.5],"camp":["Костёр",-2,3,"camp",.75]},
+ 2: {"dock":["К порту",-7,3,"tent",2.2],"hollow":["Дупло",-6,-4,"tree_single_B",3.4],"outlaw":["Беглец",0,-2,"Rogue_Hooded",2],"herb":["Лунник",5,2,"herb",1.1],"crypt":["В склеп",6,-5,"wall_arched",3.5],"camp":["Костёр",-3.25,2.3,"camp",.75]},
  3: {"back":["К лесу",-7,3,"wall_arched",3],"urn":["Урна",-6,-4,"chest_gold",1.4],"sentinel":["Привратник",0,-3,"Knight",2.6],"seal":["Три струны",6,-4,"pillar_decorated",3.1],"bones":["Останки",4,2,"bones",.42],"deep":["Вниз",-1,3,"wall_arched",2.3]},
- 4: {"up":["Наверх",-7,3,"wall_arched",2.5],"heart":["Регент",0,-4,"Barbarian",3.1],"prison":["Семеро",6,0,"Mage",1.7],"chain":["Лебёдка",-6,-3,"winch",1.6],"ferry":["Лодка",1,3,"boat",.83]}
+ 4: {"up":["Наверх",-7,3,"wall_arched",2.5],"heart":["Регент",0,-4,"Barbarian",3.1],"prison":["Семеро",6,0,"Mage",1.7],"chain":["Лебёдка",-6,-3,"winch",1.6],"ferry":["Лодка",1,5.75,"boat",.95]}
 }
 var p = {"name":"Элиан","job":0,"hp":42,"max":42,"mp":4,"gold":18,"xp":0,"lv":1,"power":0,"armor":0,"pots":2,"ally":"","flags":{},"hour":9,"skill":0,"days":1}
 var area = 0
@@ -100,7 +100,19 @@ func start_role(job):
 func dress():
 	var pos = hero.position
 	hero.queue_free()
-	hero = model(LOOKS[p.job],pos,1.92,PI)
+	hero = model(LOOKS[p.job],pos,2.14,PI)
+	var selection=MeshInstance3D.new()
+	var halo=TorusMesh.new()
+	halo.inner_radius=.48
+	halo.outer_radius=.52
+	selection.mesh=halo
+	var gold=StandardMaterial3D.new()
+	gold.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	gold.albedo_color=Color("ffdb83")
+	selection.material_override=gold
+	selection.position.y=.045
+	selection.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	hero.add_child(selection)
 
 func energy():
 	return 8 if p.job==1 else 5
@@ -198,10 +210,36 @@ func magic_arc(kind):
 	motion.tween_property(orb,"scale",Vector3.ONE*.03,.2)
 	motion.tween_callback(orb.queue_free)
 
+func trail_patch(a:Vector2,b:Vector2,width:float):
+	var strip=SurfaceTool.new()
+	strip.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var normal=(b-a).normalized().orthogonal()
+	var material=StandardMaterial3D.new()
+	material.albedo_texture=load("res://models/T_VK_Dirt_BC.png")
+	material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.vertex_color_use_as_albedo=true
+	material.cull_mode=BaseMaterial3D.CULL_DISABLED
+	for i in range(18):
+		for j in range(4):
+			for offset in [Vector2(0,0),Vector2(0,1),Vector2(1,1),Vector2(0,0),Vector2(1,1),Vector2(1,0)]:
+				var t=(i+offset.x)/18.0
+				var lane=(j+offset.y)*.5-1
+				var xy=a.lerp(b,t)+normal*(.36*sin(t*7)+lane*width*(1+.15*sin(t*33)))
+				strip.set_uv(xy*.35)
+				strip.set_normal(Vector3.UP)
+				strip.set_color(Color(1,.92,.78,(1-pow(abs(lane),2))*.9*minf(1,5*minf(t,1-t))))
+				strip.add_vertex(Vector3(xy.x,.018,xy.y))
+	var patch=MeshInstance3D.new()
+	patch.mesh=strip.commit()
+	patch.material_override=material
+	patch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(patch)
+
 func decor():
 	if area in [0,4]:
 		ground(Vector3(0,-.19,0),Vector3(48,.2,35),"VK_Water","5ea8b5")
 	if area==0:
+		ground(Vector3(0,-.11,-11),Vector3(36,.2,9),"VK_Cobble","c1c4cf")
 		ground(Vector3(0,-.1,-2),Vector3(19.6,.2,16),"VK_Planks","cfa776")
 		quay()
 		for i in [-2,-1,1,2]: model(["GuardTower","Storehouse","MerchantHouse","CornerHouse"][i+2 if i<0 else i+1],Vector3(i*5,0,-10.8),5.4)
@@ -219,6 +257,8 @@ func decor():
 		ground(Vector3(0,-.1,0),Vector3(45,.2,35),"VK_Grass","b7c598")
 		var rng=RandomNumberGenerator.new()
 		rng.seed=417
+		trail_patch(Vector2(-8,3),Vector2(6.6,-5.5),1.42)
+		trail_patch(Vector2(-6,-4),Vector2(4,4),.84)
 		for i in range(46):
 			var x=rng.randf_range(-15,15)
 			var z=rng.randf_range(-13,-7.8)
@@ -234,7 +274,7 @@ func decor():
 		for i in range(14):
 			model("rock_single_A",Vector3(-7+i,0,-.75+sin(i*.7)*.4),.065,i)
 		light_at(Vector3(5,1.2,2),"55ffbe")
-		light_at(Vector3(-2,1.4,3),"ff8831")
+		light_at(Vector3(-3.25,1.4,2.3),"ff8831")
 		model("cart",Vector3(-7.4,0,-1.3),2.5,.4)
 	else:
 		if area==3:
@@ -255,7 +295,7 @@ func decor():
 				if area==3: model("grave",Vector3(side*(3+j*1.5),0,5.8),1.3)
 		if area==4:
 			model("shrine",Vector3(0,0,-6.3),3.2)
-			model("boat",Vector3(-4,0,6.6),1,.8)
+			model("spires",Vector3(-7.6,0,6.4),1.8,.8)
 	if area!=2:
 		for x in [-3.6,3.6]:
 			model("lamp" if area==0 else "torch_lit",Vector3(x,0,1.3),2.25 if area==0 else 1.65)
@@ -328,6 +368,7 @@ func approach(id):
 	if free_ui():
 		super.approach(id)
 		if id=="captain": goal.z=people[id].position.z+1.2
+		if id=="ferry": goal.z=4.5
 
 func _process(dt):
 	if intro or dialog.visible: return
@@ -784,6 +825,11 @@ func capture():
 		dialog.hide()
 		await get_tree().create_timer(.25).timeout
 		print("CAPTURE ",i)
+		for actor in [hero,people["judge"],people["guard"],people["mage"]]:
+			var players=actor.get_meta("players",[])
+			if players.size()<2: return fail_check()
+			for ap in players:
+				if not ap.has_animation("Walking") or not ap.has_animation("Idle_Loop"): return fail_check()
 		var image=get_viewport().get_texture().get_image()
 		if image.save_png("/tmp/area%d.png"%i)!=OK: return fail_check()
 		if i==0: image.save_png("/tmp/square.png")
