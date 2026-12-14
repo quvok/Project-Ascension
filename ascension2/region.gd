@@ -19,6 +19,7 @@ var town_tags = {}
 var travel_buttons = []
 var route_buttons = []
 var fight = {}
+var resources={}
 var fighter
 var pet
 var intro = true
@@ -29,6 +30,10 @@ var alias_field: LineEdit
 var current_save = SAVE
 
 func _ready():
+	for file in DirAccess.get_files_at("res://models"):
+		var path=file.trim_suffix(".remap").trim_suffix(".import")
+		if path.ends_with(".glb") or path.ends_with(".tscn"):
+			resources[path]=load("res://models/"+path)
 	town()
 	hud()
 	trial_spots = locations
@@ -715,11 +720,13 @@ func restore():
 	goal=hero.position
 
 func verify():
+	await get_tree().process_frame
 	current_save="user://automated.save"
 	start_role(2)
 	for id in ["hollow","outlaw","camp","herb","market","inn","captain","medic","urn","sentinel","bones","seal","heart","chain","ferry","prison"]:
 		for n in STOPS:
 			if STOPS[n].has(id):
+				print("CHECK ",id)
 				enter(n)
 				talk(id)
 				break
@@ -733,6 +740,7 @@ func verify():
 	p.gold=0
 	restore()
 	if p.gold!=money or p.ally!="Вей" or not has("paid"): return fail_check()
+	print("CHECK court")
 	enter(1)
 	begin()
 	perform("witness","hear")
@@ -744,6 +752,7 @@ func verify():
 	for i in [0,1,2]: pluck(i)
 	talk("deep")
 	if area!=4: return fail_check()
+	print("CHECK boss")
 	battle("heart")
 	for i in range(8):
 		if fight.is_empty(): break
@@ -774,6 +783,7 @@ func capture():
 		enter(i)
 		dialog.hide()
 		await get_tree().create_timer(.25).timeout
+		print("CAPTURE ",i)
 		var image=get_viewport().get_texture().get_image()
 		if image.save_png("/tmp/area%d.png"%i)!=OK: return fail_check()
 		if i==0: image.save_png("/tmp/square.png")
