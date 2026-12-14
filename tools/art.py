@@ -1,3 +1,5 @@
+import subprocess,sys
+subprocess.run([sys.executable,'-m','pip','install','-q','playwright'],check=True)
 import requests,zipfile,io,os,re
 from bs4 import BeautifulSoup
 packs=['algumacoisaqq.itch.io/medieval-village-dungeon-kit','quaternius.itch.io/stylized-nature-megakit','quaternius.itch.io/modular-character-outfits-fantasy','quaternius.itch.io/universal-base-characters','quaternius.itch.io/universal-animation-library']
@@ -16,13 +18,17 @@ def files(pack):
     for a in page.select('a.download_btn[data-upload_id]'):
         name=a.parent.get_text(' ',strip=True)
         if 'MedievalVillageKit_Godot_0.3.0' not in name and '[Standard]' not in name: continue
-        from urllib.parse import urlparse
-        print("PROBE",pack,list(a.attrs.keys()),str(a["href"])[:10],urlparse(link).path.split('/')[1:2])
-        r=session.post(link.split('?')[0]+'/file/'+a['data-upload_id'],headers={'Referer':link,'X-Requested-With':'XMLHttpRequest'},data={'csrf_token':page.select_one('meta[name=csrf_token]')['value']},timeout=40)
-        r.raise_for_status()
-        data=session.get(r.json()['url'],timeout=150)
-        data.raise_for_status()
-        return zipfile.ZipFile(io.BytesIO(data.content))
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(executable_path='/usr/bin/google-chrome')
+            tab=browser.new_page(accept_downloads=True)
+            tab.goto(link,wait_until='domcontentloaded')
+            with tab.expect_download(timeout=60000) as event:
+                tab.locator('a[data-upload_id="'+a['data-upload_id']+'"]').first.click()
+            path='pack'+str(packs.index(pack))+'.zip'
+            event.value.save_as(path)
+            browser.close()
+            return zipfile.ZipFile(path)
 def run(i):
     try:
         z=files(packs[i])
