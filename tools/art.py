@@ -134,7 +134,13 @@ def actors():
         for img in d['images']:
             if 'uri' not in img:continue
             pp=local(img['uri'])
-            if pp not in z.namelist(): pp=next(n for n in z.namelist() if n.endswith('/'+Path(pp).name))
+            if pp not in z.namelist():
+                clean=lambda n:Path(n).stem.lower().replace('_png','').replace('superhero','regular')
+                matches=[n for n in z.namelist() if clean(n)==clean(pp) and n.lower().endswith(('.png','.jpg'))]
+                if not matches:
+                    print('MISSING',pp,[Path(n).name for n in z.namelist() if n.lower().endswith('.png')][:32])
+                    raise ValueError('texture name')
+                pp=matches[0]
             name=Path(pp).stem+'.png'
             texture(z,pp,name)
             img['uri']=name
