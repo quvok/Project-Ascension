@@ -24,8 +24,7 @@ var pet
 var intro = true
 var stage = 0
 var combat_box = VBoxContainer.new()
-var alias_field = LineEdit.new()
-var name_box = Label.new()
+var alias_field: LineEdit
 var tracks = []
 var current_save = SAVE
 
@@ -182,6 +181,7 @@ func enter(n):
 			var r=locations[id]
 			var who=model(r[3],Vector3(r[1],0,r[2]),r[4])
 			people[id]=who
+			if (id=="outlaw" and has("book")) or (id=="heart" and has("heart")) or (id=="herb" and has("flower")) or (id=="prison" and has("kids")): who.hide()
 			var b=button(r[0],approach.bind(id),true)
 			ui.add_child(b)
 			b.reset_size()
@@ -225,6 +225,7 @@ func _process(dt):
 	if intro or dialog.visible: return
 	if area==1:
 		super._process(dt)
+		if story.outcome!="" and not has("judged"): earn("judged",18)
 	else:
 		storm_light.light_energy=.34 if area>=3 else (.92 if p.hour<19 and p.hour>=6 else .38)
 		bar.text="%s   •   %02d ч    ♥ %d/%d    ✦ %d    ◈ %d"%[ZONES[area],p.hour,p.hp,p.max,p.mp,p.gold]
@@ -525,7 +526,7 @@ func strike(move,cost,mana):
 			p.mp=mini(energy(),p.mp+2)
 	if hit>0:
 		flash=.5
-		var anim=create_tween()
+		var anim=fighter.create_tween()
 		anim.tween_property(fighter,"position:x",2.3,.09)
 		anim.tween_property(fighter,"position:x",2,.2)
 	var received=0
@@ -647,6 +648,8 @@ func verify():
 	finish_task("kids")
 	ending(true)
 	if not has("end"): return fail_check()
+	audio.stop()
+	await get_tree().process_frame
 	print("VERDICT_OK REGION_OK")
 	get_tree().quit()
 
