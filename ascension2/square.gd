@@ -86,13 +86,11 @@ const CAST={
 }
 func model(asset: String, pos: Vector3, height: float, turn := 0.0) -> Node3D:
 	var root=Node3D.new()
-	add_child(root)
 	if CAST.has(asset):
 		var definition=CAST[asset]
 		for k in range(definition.size()):
 			if k==2: continue
 			var part=load("res://models/"+definition[k]+".glb").instantiate()
-			root.add_child(part)
 			if k==1:
 				for mesh in part.find_children("*","MeshInstance3D",true,false):
 					for i in range(mesh.mesh.get_surface_count()):
@@ -101,12 +99,15 @@ func model(asset: String, pos: Vector3, height: float, turn := 0.0) -> Node3D:
 							var mat=surface.duplicate()
 							mat.albedo_color=Color(definition[2]).lightened(.15)
 							mesh.set_surface_override_material(i,mat)
+			root.add_child(part)
+		add_child(root)
 		root.scale=Vector3.ONE*height/1.81
 		root.position=pos
 		root.rotation.y=turn
 		root.set_meta("players",root.find_children("*","AnimationPlayer",true,false))
 		animate(root,"Idle")
 		return root
+	add_child(root)
 	var file="res://models/"+asset
 	var part=load(file+(".tscn" if ResourceLoader.exists(file+".tscn") else ".glb")).instantiate()
 	root.add_child(part)
@@ -134,7 +135,10 @@ func animate(who,prefix):
 
 var floor_mats={}
 func ground(pos,size,key,tint="ffffff"):
-	var a=block(pos,size,tint)
+	var a=MeshInstance3D.new()
+	a.mesh=BoxMesh.new()
+	a.mesh.size=size
+	a.position=pos
 	if not floor_mats.has(key):
 		var mat=StandardMaterial3D.new()
 		mat.albedo_texture=load("res://models/T_"+key+"_BC.png")
@@ -145,6 +149,7 @@ func ground(pos,size,key,tint="ffffff"):
 		mat.roughness=.92
 		floor_mats[key]=mat
 	a.material_override=floor_mats[key]
+	add_child(a)
 	return a
 
 func town():
