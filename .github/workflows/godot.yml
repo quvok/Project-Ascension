@@ -32,14 +32,21 @@ jobs:
       - name: Import and test
         run: |
           set -eo pipefail
-          godot --headless --path ascension2 --import 2>&1 | tee import.log
-          ! grep -E 'SCRIPT ERROR|Parse Error' import.log
+          xvfb-run -a godot --audio-driver Dummy --path ascension2 --import 2>&1 | tee import.log
+          if grep -E 'ERROR:|Parse Error' import.log; then exit 1; fi
           timeout 75 godot --headless --path ascension2 -- --verify 2>&1 | tee run.log
           grep -q VERDICT_OK run.log
           if grep -E 'SCRIPT ERROR|ERROR:' run.log; then exit 1; fi
           timeout 75 xvfb-run -a godot --audio-driver Dummy --path ascension2 -- --capture 2>&1 | tee graphics.log
           grep -q RENDER_OK graphics.log
           if grep -E 'SCRIPT ERROR|ERROR:' graphics.log; then exit 1; fi
+          if command -v convert >/dev/null; then
+            convert /tmp/square.png -resize 800x -quality 76 /tmp/scene.jpg
+          else
+            python3 -m pip install Pillow
+            python3 -c "from PIL import Image; Image.open('/tmp/square.png').convert('RGB').resize((800,450)).save('/tmp/scene.jpg')"
+          fi
+          base64 -w 5000 /tmp/scene.jpg | sed 's/^/SCENEJPEG /'
       - name: Export Windows x64
         run: |
           set -eu
