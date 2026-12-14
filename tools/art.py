@@ -22,9 +22,11 @@ def files(pack):
         with sync_playwright() as pw:
             browser=pw.chromium.launch(executable_path='/usr/bin/google-chrome')
             tab=browser.new_page(accept_downloads=True)
-            tab.goto(link,wait_until='domcontentloaded')
-            with tab.expect_download(timeout=60000) as event:
-                tab.locator('a[data-upload_id="'+a['data-upload_id']+'"]').first.click()
+            tab.goto(link,wait_until='load')
+            print("PROBE",pack,tab.title()[:50],tab.locator('a.download_btn').count())
+            tab.wait_for_timeout(1200)
+            with tab.expect_download(timeout=25000) as event:
+                tab.locator('a.download_btn[data-upload_id="'+a['data-upload_id']+'"]').first.evaluate('a=>a.click()')
             path='pack'+str(packs.index(pack))+'.zip'
             event.value.save_as(path)
             browser.close()
@@ -35,6 +37,6 @@ def run(i):
         paths=[p for p in z.namelist() if p.lower().endswith(('.glb','.gltf','.fbx','.png','.tscn','.res','.tres')) and not '__MACOSX' in p]
         print('PACK',i,len(paths),paths[:3])
         for path in paths: print('ENTRY'+str(i),path)
-    except Exception as e: print('INFO',i,type(e).__name__,getattr(getattr(e,'response',None),'status_code',None),e.__traceback__.tb_next.tb_lineno if e.__traceback__.tb_next else e.__traceback__.tb_lineno)
+    except Exception as e: print('INFO',i,type(e).__name__,str(e).split(':')[0][:35],getattr(getattr(e,'response',None),'status_code',None),e.__traceback__.tb_next.tb_lineno if e.__traceback__.tb_next else e.__traceback__.tb_lineno)
 from concurrent.futures import ThreadPoolExecutor
 with ThreadPoolExecutor(3) as pool: list(pool.map(run,range(5)))
