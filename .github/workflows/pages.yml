@@ -165,6 +165,27 @@ jobs:
           }
           if(dist(s.p,goal)>.01)throw Error('Incomplete house detour')
           if(!props.every(([key])=>assets[key]))throw Error('Unloaded scenery model')
+          s=fresh()
+          selected=null
+          close()
+          talk(s.units[1])
+          buttonWith('#panel button','Почему').click()
+          if(!s.askedOrs)throw Error('Missing lead')
+          close()
+          Object.assign(s.p,{x:-7,z:3})
+          interact(kiln)
+          buttonWith('#panel button','Подготовить').click()
+          if(s.q[1]||!$('prediction').textContent.includes(packPeace))throw Error('Kiln preview mutated world or omitted outcome')
+          $('applyCast').click()
+          frame(500)
+          if(s.q[1]!==packPeace||s.gold!==24||enemies().some(u=>u.kind==='wolf'))throw Error('Truce failed')
+          s=fresh()
+          close()
+          talk(s.units[1])
+          buttonWith('#panel button','Заплатить').click()
+          close()
+          frame(550)
+          if(s.gold!==6||!blocked({x:-6,z:2}))throw Error('Fence purchase failed')
           document.body.dataset.smoke='passed'
           """
           Path('_site/check.html').write_text(page.replace('start();requestAnimationFrame(frame)','start();'+script))
