@@ -25,7 +25,7 @@ var intro = true
 var stage = 0
 var combat_box = VBoxContainer.new()
 var alias_field: LineEdit
-var tracks = []
+
 var current_save = SAVE
 
 func _ready():
@@ -123,6 +123,86 @@ func light_at(pos,color):
 	l.light_energy=3.0
 	l.omni_range=6.5
 
+var skiffs=[]
+var foam=[]
+var elapsed_water=0.0
+
+func quay():
+	for side in [-1,1]:
+		var boat=Node3D.new()
+		add_child(boat)
+		boat.position=Vector3(10.95*side,0,1.0*side)
+		boat.rotation.y=side*.09
+		skiffs.append(boat)
+		block(Vector3.ZERO,Vector3(1.45,.34,4.7),"583529",boat)
+		for edge in [-1,1]:
+			block(Vector3(.73*edge,.27,0),Vector3(.14,.5,4.65),"aa6541",boat)
+			block(Vector3(0,.27,2.25*edge),Vector3(1.45,.51,.18),"965031",boat)
+			block(Vector3(0,.36,edge),Vector3(1.42,.12,.43),"c28b56",boat)
+		block(Vector3(0,1.6,0),Vector3(.1,3.8,.1),"714b31",boat)
+		block(Vector3(.48,2.95,0),Vector3(.93,.65,.05),"bc5340",boat)
+	for i in range(72):
+		var x=sin(i*112.23)*14
+		var z=7.1+sin(i*15.1)*.84 if abs(x)<10 else cos(i*32.1)*8
+		foam.append(block(Vector3(x,-.045,z),Vector3(.33+.3*cos(i),.018,.035),"447d92"))
+	for i in range(8):
+		block(Vector3(i*2.35-8.2,.06,-7.2),Vector3(1.9,.12,.3),"ad805c")
+
+func drift(dt):
+	elapsed_water+=dt
+	for i in range(skiffs.size()):
+		skiffs[i].position.y=.07+.085*sin(elapsed_water*1.6+i)
+		skiffs[i].rotation.z=.046*sin(elapsed_water*1.1+i)
+	for i in range(foam.size()):
+		foam[i].scale.x=1+.8*sin(elapsed_water*1.8+i*12)
+		foam[i].position.x+=.12*dt*cos(elapsed_water+i)
+	if area==0 and fight.is_empty():
+		var walk=sin(elapsed_water*.42)
+		var captain=people["captain"]
+		if target!="captain" and hero.position.distance_to(captain.position)>2.1:
+			captain.position.z=1+1.5*walk
+			captain.rotation.y=0 if cos(elapsed_water*.42)>0 else PI
+			animate(captain,"Walking")
+		else:
+			animate(captain,"Idle")
+		var pos=camera.unproject_position(captain.position+Vector3.UP*2.6)
+		tags.captain.position=pos-tags.captain.size*.5
+
+func impact(who,value,tint):
+	var label=Label3D.new()
+	add_child(label)
+	label.position=who.position+Vector3.UP*2.4
+	label.text="−"+str(value)
+	label.font_size=94
+	label.outline_size=14
+	label.modulate=Color(tint)
+	label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test=true
+	var rise=label.create_tween()
+	rise.tween_property(label,"position:y",label.position.y+1.55,.65)
+	rise.tween_callback(label.queue_free)
+
+func magic_arc(kind):
+	var c=Color({"fire":"ff9431","water":"4cbcff","shock":"c5acff","special":"6affd8"}.get(kind,"ffe3a2"))
+	var orb=MeshInstance3D.new()
+	orb.mesh=SphereMesh.new()
+	orb.scale=Vector3.ONE*.46
+	var m=StandardMaterial3D.new()
+	m.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color=c
+	orb.material_override=m
+	add_child(orb)
+	var glow=OmniLight3D.new()
+	orb.add_child(glow)
+	glow.light_color=c
+	glow.light_energy=5
+	glow.omni_range=3.0
+	orb.position=hero.position+Vector3.UP*1.4
+	var motion=orb.create_tween()
+	motion.tween_property(orb,"position",fighter.position+Vector3.UP*1.1,.19)
+	motion.tween_property(orb,"scale",Vector3.ONE*.03,.2)
+	motion.tween_callback(orb.queue_free)
+
 func decor():
 	var cave = area>=3
 	block(Vector3(0,-.32,0),Vector3(44,.5,34),["153747","","213b35","1b1b2b","103345"][area])
@@ -134,6 +214,7 @@ func decor():
 			if area==4 and abs(i)>4 and abs(j)>3: continue
 			block(Vector3(i*1.76,-.07,j*1.23),Vector3(1.74,.14,1.21),Color(tint).lightened(.025*posmod(i*5+j,4)).to_html())
 	if area==0:
+		quay()
 		for i in range(-5,6):
 			block(Vector3(i*1.8,.24,6.1),Vector3(.28,.92,.28),"442f27")
 			if i%2==0: model("barrel_small_stack",Vector3(i*1.8,0,5.25),1.2)
@@ -163,10 +244,12 @@ func enter(n):
 	story.coins=p.gold
 	dialog.hide()
 	target=""
-	goal=Vector3(0,0,4.35)
+	goal=Vector3(-1.85,0,3.9)
 	hero.position=goal
 	for obj in terrain: obj.queue_free()
 	terrain.clear()
+	skiffs.clear()
+	foam.clear()
 	for obj in travel_buttons: obj.queue_free()
 	travel_buttons.clear()
 	for obj in square_nodes: obj.visible=n==1
@@ -219,10 +302,13 @@ func abandon():
 	enter(0)
 
 func approach(id):
-	if free_ui(): super.approach(id)
+	if free_ui():
+		super.approach(id)
+		if id=="captain": goal.z=people[id].position.z+1.2
 
 func _process(dt):
 	if intro or dialog.visible: return
+	if area==0: drift(dt)
 	if area==1:
 		super._process(dt)
 		if story.outcome!="" and not has("judged"): earn("judged",18)
@@ -443,7 +529,7 @@ func pluck(i):
 func ending(expose):
 	earn("end",0)
 	var ep="На сходе родители свергли совет. Ночью кто-то вырезал на твоей двери семёрку." if expose else "Наутро совет оплатил твой отъезд. Спустя неделю из порта вышла ещё одна закрытая баржа."
-	var fate="С площади больше не доносится звон." if story.outcome=="" else story.epilogue()
+	var fate="О судьбе мага так и не пришло вестей." if story.outcome=="" else story.epilogue().split("\n\n")[0]
 	panel("Конец главы   /   Семь голосов",ep+"\n\n"+fate+"\n\n"+("Руна открыла лечебницу на воде." if has("healed") else "Двери лечебницы всё ещё закрыты."))
 	option("Начать заново",func(): get_tree().reload_current_scene())
 
@@ -524,6 +610,7 @@ func strike(move,cost,mana):
 			fight.ap=0
 			block_hit=9
 			p.mp=mini(energy(),p.mp+2)
+	if move in ["water","shock","fire","special","hit"]: magic_arc(move)
 	if hit>0:
 		flash=.5
 		var anim=fighter.create_tween()
@@ -542,6 +629,8 @@ func strike(move,cost,mana):
 		fight.round+=1
 		fight.ap=3
 		p.mp=mini(energy(),p.mp+1)
+	if hit>0: impact(fighter,hit,"ffc488")
+	if received>0: impact(hero,received,"ff8383")
 	fight.hp-=hit
 	if fight.hp<=0 or p.hp<=0:
 		end_battle(fight.hp<=0)
@@ -649,7 +738,7 @@ func verify():
 	ending(true)
 	if not has("end"): return fail_check()
 	audio.stop()
-	await get_tree().process_frame
+	await get_tree().create_timer(.8).timeout
 	print("VERDICT_OK REGION_OK")
 	get_tree().quit()
 
