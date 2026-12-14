@@ -78,33 +78,74 @@ func block(pos: Vector3, size: Vector3, tint: String, parent: Node3D = self):
 	item.position = pos
 	return item
 
+const CAST={
+	"Knight":["man","ranger","ad4541"],"Rogue":["man","ranger","49ad86"],
+	"Mage":["woman","huntress","8274dc"],"Barbarian":["man","villager","d59a50","hair"],
+	"Rogue_Hooded":["woman","huntress","7dadaa"],"Citizen":["woman","weaver","af724c","locks"],
+	"Fisher":["man","villager","668bbd","hair"],"Scholar":["woman","weaver","ac6395","locks"]
+}
 func model(asset: String, pos: Vector3, height: float, turn := 0.0) -> Node3D:
-	var file = "res://models/"+asset
-	var root = load(file+(".glb" if ResourceLoader.exists(file+".glb") else ".gltf")).instantiate()
+	var root=Node3D.new()
 	add_child(root)
-	var bounds = AABB()
-	var first = true
+	if CAST.has(asset):
+		var definition=CAST[asset]
+		for k in range(definition.size()):
+			if k==2: continue
+			var part=load("res://models/"+definition[k]+".glb").instantiate()
+			root.add_child(part)
+			if k==1:
+				for mesh in part.find_children("*","MeshInstance3D",true,false):
+					for i in range(mesh.mesh.get_surface_count()):
+						var surface=mesh.get_active_material(i)
+						if surface is StandardMaterial3D:
+							var mat=surface.duplicate()
+							mat.albedo_color=Color(definition[2]).lightened(.15)
+							mesh.set_surface_override_material(i,mat)
+		root.scale=Vector3.ONE*height/1.81
+		root.position=pos
+		root.rotation.y=turn
+		root.set_meta("players",root.find_children("*","AnimationPlayer",true,false))
+		animate(root,"Idle")
+		return root
+	var file="res://models/"+asset
+	var part=load(file+(".tscn" if ResourceLoader.exists(file+".tscn") else ".glb")).instantiate()
+	root.add_child(part)
+	var bounds=AABB()
+	var first=true
 	for mesh in root.find_children("*","MeshInstance3D",true,false):
-		var box = mesh.global_transform * mesh.get_aabb()
-		bounds = box if first else bounds.merge(box)
-		first = false
-	var factor = height / maxf(.01,bounds.size.y)
-	root.scale *= factor
-	root.rotation.y = turn
-	root.position = pos - Vector3(bounds.get_center().x,bounds.position.y,bounds.get_center().z).rotated(Vector3.UP,turn)*factor
-	animate(root,"Idle")
+		var box=mesh.global_transform*mesh.get_aabb()
+		bounds=box if first else bounds.merge(box)
+		first=false
+	var factor=height/maxf(.01,bounds.size.y)
+	part.position-=Vector3(bounds.get_center().x,bounds.position.y,bounds.get_center().z)
+	root.scale=Vector3.ONE*factor
+	root.rotation.y=turn
+	root.position=pos
 	return root
 
-func animate(who, prefix):
-	var ap = who.find_child("*AnimationPlayer*",true,false)
-	if not ap is AnimationPlayer:
-		return
-	for clip in ap.get_animation_list():
-		if clip.to_lower().begins_with(prefix.to_lower()):
-			if ap.current_animation != clip:
-				ap.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
-				ap.play(clip,.16)
-			return
+func animate(who,prefix):
+	for ap in who.get_meta("players",[]):
+		for clip in ap.get_animation_list():
+			if clip.to_lower().begins_with(prefix.to_lower()):
+				if ap.current_animation!=clip:
+					ap.get_animation(clip).loop_mode=Animation.LOOP_LINEAR
+					ap.play(clip,.16)
+				break
+
+var floor_mats={}
+func ground(pos,size,key,tint="ffffff"):
+	var a=block(pos,size,tint)
+	if not floor_mats.has(key):
+		var mat=StandardMaterial3D.new()
+		mat.albedo_texture=load("res://models/T_"+key+"_BC.png")
+		mat.uv1_triplanar=true
+		mat.uv1_world_triplanar=true
+		mat.uv1_scale=Vector3.ONE*.28
+		mat.albedo_color=Color(tint)
+		mat.roughness=.92
+		floor_mats[key]=mat
+	a.material_override=floor_mats[key]
+	return a
 
 func town():
 	var env = WorldEnvironment.new()
@@ -130,18 +171,15 @@ func town():
 	camera.look_at(Vector3(0,0,-1.25))
 	block(Vector3(0,-.22,0),Vector3(45,.3,36),"242730")
 	var rng = RandomNumberGenerator.new()
-	rng.seed = 123
-	for j in range(-10,11):
-		for i in range(-10,11):
-			var col = ["444855","50525b","53505a","3f4651"][rng.randi_range(0,3)]
-			block(Vector3(i*1.35+(j%2)*.66,-.06,j*.89),Vector3(1.33,.12,.87),col)
+	rng.seed=123
+	ground(Vector3(0,-.08,0),Vector3(42,.16,32),"VK_Cobble","c1c4cf")
 	for i in range(-2,3):
-		model(["building_home_A_red","building_blacksmith_red","building_church_blue","building_home_B_blue","building_tavern_red"][i+2],Vector3(i*6,0,-13),7 if i==0 else 4.5)
+		model(["Storehouse","CornerHouse","Chapel","MerchantHouse","GuardTower"][i+2],Vector3(i*6,0,-12),7 if i==0 else 5.3)
 	for side in [-1,1]:
 		for z in [-6,-2,2,6]:
-			model("tree_single_A",Vector3(10.7*side,0,z),rng.randf_range(3.2,5.3))
+			model("tree_single_B" if z<0 else "birch",Vector3(11*side,0,z),rng.randf_range(4.5,6.8))
 		for z in [-3.6,3.3]:
-			var torch = model("torch_lit",Vector3(side*2.35,0,z),1.85)
+			var torch = model("lamp",Vector3(side*2.35,0,z),2.25)
 			lamps.append(torch)
 			var light = OmniLight3D.new()
 			add_child(light)
@@ -151,7 +189,7 @@ func town():
 			light.light_energy = 2.7
 			lamps.append(light)
 		for n in range(4):
-			crowd.append(model(["Rogue","Barbarian","Knight","Rogue_Hooded"][n],Vector3(side*(4+n*1.2),0,5+rng.randf()),1.68,PI+side*.6))
+			crowd.append(model(["Fisher","Citizen","Barbarian","Scholar"][n],Vector3(side*(4+n*1.2),0,5+rng.randf()),1.68,PI+side*.6))
 		model("banner_blue",Vector3(side*2,0,-5),3.6)
 		model("pillar_decorated",Vector3(side*2,0,-5.5),4)
 	block(Vector3(0,.15,-2.1),Vector3(4,.3,3.4),"392523")
@@ -183,7 +221,7 @@ func town():
 				gong.add_child(drum)
 				drum.position.y = -.25-i*.21
 			continue
-		people[id] = model(record[3],pos,2.65 if id=="arch" else (1.1 if id=="ledger" else 1.94),-.15*signf(pos.x))
+		people[id] = model(record[3],pos,3.3 if id=="arch" else (1.1 if id=="ledger" else 2.13),-.15*signf(pos.x))
 	hero = model("Rogue",goal,1.91,PI)
 	add_child(audio)
 	var sound = AudioStreamWAV.new()
