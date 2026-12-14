@@ -74,8 +74,7 @@ def kit():
         d=doc(z,p)
         for m in d.get('materials',[]):
             name=m['name']
-            if name not in index: continue
-            src=z.read(index[name]).decode()
+            src=z.read(index[name]).decode() if name in index else ''
             col=re.search(r'base_color = Color\(([0-9., e+-]+)\)',src)
             pbr=m.setdefault('pbrMetallicRoughness',{})
             if col:pbr['baseColorFactor']=[min(1.0,float(x)) for x in col[1].split(',')]
@@ -90,7 +89,17 @@ def kit():
                 ii.append({'uri':fn})
                 if '_BCA.' in fn:
                     m.update(alphaMode='MASK',alphaCutoff=.45,doubleSided=True)
-            if 'Window' in name: m['emissiveFactor']=[.7,.32,.06]
+            shade=name.lower()
+            if 'baseColorTexture' not in pbr:
+                if any(k in shade for k in ['wood','board','crate','plank','timber','oak','barrel']): pbr['baseColorFactor']=[.30,.135,.055,1]
+                elif any(k in shade for k in ['roof','tile','shingle']): pbr['baseColorFactor']=[.24,.055,.033,1]
+                elif 'cloth' in shade or 'canvas' in shade or 'awning' in shade:
+                    pbr['baseColorFactor']=[.40,.035,.016,1] if 'red' in shade or alias=='market' else [.36,.24,.14,1]
+                elif min(pbr.get('baseColorFactor',[1,1,1])[:3])>.66: pbr['baseColorFactor']=[.28,.25,.23,1]
+            if 'roof' in key.lower() or 'shingle' in shade or 'slate' in shade:
+                pbr['baseColorFactor']=[.32,.08,.048,1] if 'slate' not in shade else [.07,.12,.19,1]
+            if 'Window' in name: m['emissiveFactor']=[.33,.16,.03]
+            if alias in ['market','crate','cart','apothecary'] or 'Roof' in key: print('FINISH',alias,name,'baseColorTexture' in pbr)
         save(alias+'.glb',glb(d,binary(z,p)))
     for alias,key in mapping.items():piece('SM_'+key,alias)
     for name in ['Inn','GuardTower','Chapel','MerchantHouse','CornerHouse','Storehouse']:
@@ -194,6 +203,13 @@ def actors():
             d['animations'].append(dict(name=c['name'].replace('Walk_Loop','Walking'),channels=channels,samplers=samplers))
         d['buffers']=[dict(byteLength=len(buf))]
         save(alias+'.glb',glb(d,buf))
+        if alias in ('ranger','huntress'):
+            from copy import deepcopy
+            variant=deepcopy(d)
+            for m in variant['materials']:
+                m['pbrMetallicRoughness']['baseColorFactor']=[1,.25,.16,1] if alias=='ranger' else [.4,.38,1,1]
+                m['emissiveFactor']=[.09,.012,.006] if alias=='ranger' else [.03,.015,.12]
+            save(('warden' if alias=='ranger' else 'mystic')+'.glb',glb(variant,buf))
         print('MODEL',alias,len(buf))
 if __name__=='__main__':
     os.makedirs('art-cache',exist_ok=True)
