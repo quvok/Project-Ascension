@@ -14,7 +14,19 @@ def files(pack):
     link=resp.json()['url']
     page=parse(session.get(link,timeout=25))
     for a in page.select('a.download_btn[data-upload_id]'):
-        print('AVAILABLE',a.parent.get_text(' ',strip=True)[:110],a.parent.parent.get_text(' ',strip=True)[:100])
-for pack in packs:
-    try: files(pack)
-    except Exception as e: print('INFO',pack,type(e).__name__,getattr(getattr(e,'response',None),'status_code',None))
+        name=a.parent.get_text(' ',strip=True)
+        if 'MedievalVillageKit_Godot_0.3.0' not in name and '[Standard]' not in name: continue
+        r=session.post(a['href'],headers={'Referer':link,'X-Requested-With':'XMLHttpRequest'},data={'csrf_token':page.select_one('meta[name=csrf_token]')['value']},timeout=40)
+        r.raise_for_status()
+        data=session.get(r.json()['url'],timeout=150)
+        data.raise_for_status()
+        return zipfile.ZipFile(io.BytesIO(data.content))
+def run(i):
+    try:
+        z=files(packs[i])
+        paths=[p for p in z.namelist() if p.lower().endswith(('.glb','.gltf','.fbx','.png','.tscn','.res','.tres')) and not '__MACOSX' in p]
+        print('PACK',i,len(paths),paths[:3])
+        for path in paths: print('ENTRY'+str(i),path)
+    except Exception as e: print('INFO',i,type(e).__name__,getattr(getattr(e,'response',None),'status_code',None),e.__traceback__.tb_next.tb_lineno if e.__traceback__.tb_next else e.__traceback__.tb_lineno)
+from concurrent.futures import ThreadPoolExecutor
+with ThreadPoolExecutor(3) as pool: list(pool.map(run,range(5)))
